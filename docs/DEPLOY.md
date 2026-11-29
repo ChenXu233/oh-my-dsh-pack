@@ -52,8 +52,10 @@ SSH 上服务器执行 `~/bin/dsh-deploy.sh`（git pull → compose pull → `up
 为什么 `--force-recreate`：方向目录是挂载的，只改清单时镜像不变，`up -d` 不会
 重启容器；强制重建才会重跑 entrypoint / plan-boot 并装新插件。
 
-> 改了 `deploy/dsh-deploy.sh` 后，记得同步到服务器 `~/bin/dsh-deploy.sh`
-> （受限 key 的 `command=` 指向那里）。
+> `deploy/dsh-deploy.sh` 改完**不用手工同步**了：脚本在 `git pull` 之后会比对
+> `~/harness-deploy/deploy/dsh-deploy.sh` 与 `~/bin/dsh-deploy.sh`，不同就覆盖并重入一次
+> （`DSH_DEPLOY_REEXEC=1` 保证只重入一层）。此前是手工同步，v0.2.4 就栽在这里：仓库里
+> 已经改成匿名拉取，服务器跑的仍是旧副本，部署照旧卡在 `docker login` 上。
 
 **验证真的部署了（不要只看 success）：**
 
@@ -110,8 +112,13 @@ allow_events:
 > 它的 `allow_events` / `allow_branches` 同样要含 `tag_push` 和 `v*`。
 
 服务器 `authorized_keys` 里的部署 key 带 `restrict,command="/home/ubuntu/bin/dsh-deploy.sh"`：
-拿不到 shell，只能跑部署脚本。脚本里有 `sudo docker`，等价 root 级能力，收窄方式是
-“脚本内容固定”。
+拿不到 shell，只能跑部署脚本。脚本里有 `sudo docker`，等价 root 级能力。
+
+> **这条防线现在等于「仓库里 `deploy/dsh-deploy.sh` 的评审」。** 脚本会自更新到服务器
+> （见 3 节），也就是说**任何一次合进 main 的改动，下一次 tag 部署就会在服务器上以
+> `sudo docker` 的权限执行**。改动这个文件请按「能 root 服务器」的标准评审，
+> 不要合并来路不明的修改。想要更强的隔离，就得换掉「脚本内容固定」这个前提，
+> 比如把 `sudo` 收窄到具体的 compose 子命令。
 
 > **不要把服务器密钥提交进仓库。** 两个原因：
 > 一是这把私钥等于服务器 root（脚本里有 `sudo docker`），进了 git 历史就再也删不干净——
@@ -140,6 +147,7 @@ docker compose -f docker-compose.dev.yml down -v           # 重置（连卷清�
 | imports 报 404/403 | slug / 分支 / `allow_*` 不匹配 | 核对 URL 与 allow 规则 |
 | 流水线绿但服务器没变 | 部署阶段被跳过 | 现在缺变量会 exit 1；查 deploy 日志 |
 | 部署日志停在 `docker pull`，报 `unauthorized` | 服务器 `~/.cnb-token` 过期了 | 删掉它即可（公开制品库匿名可拉）；脚本已能自动退回匿名 |
+| 部署日志里还是老的步骤顺序（有 `docker login` 且失败） | 服务器 `~/bin/dsh-deploy.sh` 是旧副本，自更新逻辑自己也还没跟上 | 一次性手工覆盖：`cp ~/harness-deploy/deploy/dsh-deploy.sh ~/bin/`，之后脚本自己会保持同步 |
 | tag 流水线在 Prepare 阶段红，报 `does not conform to allow_events` | 密钥仓库没放行 `tag_push`（或 `allow_branches` 没放行 `v*`） | 在密钥仓库 Web 编辑补上 |
 | 改了清单没生效 | 容器没重启 | `sudo docker compose up -d --force-recreate` |
 | 所有插件安装失败，pnpm 报 `ERR_PNPM_INVALID_DEPENDENCY_NAME` | 清单用了 `name version`（空格） | 改成 `name@version`，清掉 profile 里的坏 key 后重启 |
