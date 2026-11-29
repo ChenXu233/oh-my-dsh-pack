@@ -5,6 +5,10 @@
 #   - 打 tag(v* 等) : 构建 + 推镜像(:latest/:slim/:ci 与 :<tag> 系列) + 同步 tag + SSH 部署。
 #   - web_trigger_ci_image : 手动只构建+推 :ci 制品包，不部署（main 分支详情页按钮）。
 #
+# 部署方式: 流水线 SSH 上去, scp 部署文件 + 远程执行, 服务器不存逻辑副本。
+#   旧方案是在服务器放 ~/bin/dsh-deploy.sh 靠自更新同步, 自举期救不了自己(v0.2.4/2.5 连红两次),
+#   现在脚本在 deploy/ci/{deploy,remote-deploy}.sh, 每次由 runner 送上服务器。
+#
 # 镜像分两档环境(见 Dockerfile / docs/PLANS.md):
 #   :latest  = capable  full / harness         (带 Python + LibreOffice + 中文字体)
 #   dev 方向默认走 base → :slim; 插件真需要系统依赖时才改成 capable
@@ -133,23 +137,11 @@ main:
 
         - name: deploy to tencent cloud
           image: alpine
+          # 镜像仓库 / 远端目录 / 对外地址 都在 deploy/ci/deploy.sh 里带默认值,
+          # 要覆盖就在这一层加 env（IMAGE_REPO / REMOTE_DIR / DSH_PUBLIC_URL / DEPLOY_STACK_USER）
           script:
-            - apk add openssh-client > /dev/null 2>&1
-            - |
-              # 缺变量 = 配置坏了, 直接失败。绝不 exit 0 假装成功。
-              missing=""
-              [ -z "${DEPLOY_SSH_KEY:-}" ] && missing="$missing DEPLOY_SSH_KEY"
-              [ -z "${DEPLOY_HOST:-}" ]    && missing="$missing DEPLOY_HOST"
-              if [ -n "$missing" ]; then
-                echo "ERROR 缺少变量:$missing"
-                echo "检查密钥仓库 dsh-deploy.yml 是否含这两项, 以及 imports URL 是否正确"
-                exit 1
-              fi
-
-              printf '%s\n' "$DEPLOY_SSH_KEY" > /tmp/k && chmod 600 /tmp/k
-              # 服务器上的 key 带 command= 强制项, 只能执行 ~/bin/dsh-deploy.sh
-              # (同 repo 的 deploy/dsh-deploy.sh); 这里不发远程命令, 发了也会被忽略。
-              ssh -i /tmp/k -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 "ubuntu@$DEPLOY_HOST"
+            - apk add --no-cache openssh-client > /dev/null 2>&1
+            - sh deploy/ci/deploy.sh
 
 # 手动构建 CI 制品包：只推 :ci 镜像，不碰 :latest/:slim，也不触发部署。
 # 用法：在 main 分支详情页点 "构建 CI 制品包" 按钮。

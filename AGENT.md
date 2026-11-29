@@ -9,7 +9,7 @@
 | [docs/DEPLOY.md](docs/DEPLOY.md) | **部署与运维**: 首次部署、发布、回滚、密钥、排错 | 上线 / 排错 |
 | [README.md](README.md) / [README.zh.md](README.zh.md) | 对外安装说明、目录说明 | 对外介绍 / 首次部署 |
 | `.cnb.yml` | CNB 流水线: push 只验证; tag 才构建+推镜像+部署 | 改 CI 或部署方式 |
-| `deploy/dsh-deploy.sh` | 服务器端部署脚本(被受限 key 强制调用) | 改部署步骤 |
+| `deploy/ci/deploy.sh` + `deploy/ci/remote-deploy.sh` | 部署: runner 侧(备 key + scp) / 服务器侧(更新 checkout + compose) | 改部署步骤 |
 | `deploy/install.sh` | 服务器端手工一键部署/更新 | 手工上线 |
 | [docs/PLANS.md](docs/PLANS.md) | **方向矩阵**: full/chat/harness/dev、加方向、切方向 | 改方向 / 加方向 |
 | `plans/<方向>/plan.env` + `plugins.txt` + `patch.yml` | 方向 = 数据: 环境要求、profile、入口、插件清单、计划级 patch | 改预装插件 / 默认配置 |
@@ -44,7 +44,10 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 - push 阶段只构建 capable + ci: `slim` 就是 base 加空行, capable 能过则 slim 必过; ci 是预置 profile 档，单独验。
 - 推 tag 额外推 `:ci` / `:<tag>-ci` 制品包；也可在 main 分支详情页点「构建 CI 制品包」只推 `:ci`（不动生产）。
 - `.cnb.yml` 里 `main: push:` 只允许 build + sync; 绝不能引用 `dsh-deploy.yml`。
-- 部署脚本会 `up -d --force-recreate`: 方向目录是挂载的, 只改清单时镜像不变,
+- 部署流程: runner 跑 `deploy/ci/deploy.sh` → scp 部署文件 → ssh 执行 `remote-deploy.sh`
+  (git fetch/checkout → `compose pull` → `up -d --force-recreate --wait`, 起不来自动回滚)。
+  **服务器上不留逻辑副本**, 每次由 runner 送上去, 所以改脚本下一个 tag 就生效。
+- `remote-deploy.sh` 必须 `--force-recreate`: 方向目录是挂载的, 只改清单时镜像不变,
   不强制重建容器就不会重跑 plan-boot。
 - tag 流水线会 import 密钥仓库的 `dsh-deploy.yml` 和 `github-sync.yml`; 两者的
   `allow_events` 必须含 `tag_push`, `allow_branches` 必须含 `v*`(tag 事件的
@@ -121,8 +124,8 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 - **不在仓库里放密钥**。CNB 没有 GitLab 的 `from_secret`; 敏感值放**密钥仓库**, 用 `imports` 注入。
   密钥仓库禁止 clone 与本地 push, 只能 Web 编辑。文件里用 `allow_slugs` / `allow_branches` /
   `allow_events` 声明最小可引用范围。
-  服务器的 SSH 私钥尤其不能进仓库: 它等价 root(`dsh-deploy.sh` 里有 `sudo docker`,
-  且该脚本会自更新到服务器, 所以它的评审等价于「给服务器 root」),
+  服务器的 SSH 私钥尤其不能进仓库: 它等价 root(`remote-deploy.sh` 里有 `docker compose`,
+  且每次部署都会在服务器上执行, 所以它的评审等价于「给服务器 root」),
   而 GitHub 是公开镜像, `raw.githubusercontent.com` 匿名可读, 提交即等于公开, 且 git 历史删不干净。
 - **能不用凭据就别用**。镜像在公开制品库, 服务器 `compose pull` 匿名即可;
   `~/harness-deploy/.cnb-token` 只在仓库转私有时才需要, 且脚本允许它缺失/过期(自动退回匿名)。
@@ -138,7 +141,7 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 | `entrypoint.sh` / `scripts/plan-boot.sh` | **是** | 是 |
 | `bootstrap-dev/**` / `scripts/sync-plugin.ps1` | 否 | 否(只影响开发实例) |
 | `Dockerfile` | **是** | 是 |
-| `.cnb.yml` / `deploy/*.sh` | 否 | 是(`dsh-deploy.sh` 由脚本自更新同步到服务器 `~/bin/`) |
+| `.cnb.yml` / `deploy/ci/*.sh` | 否 | 是(部署时由 runner scp 到服务器并执行) |
 | `docs/*` / `README*` / `AGENT.md` | 否 | 否(只推分支即可) |
 
 ## 7. 机制备忘(改之前先懂)
@@ -163,7 +166,7 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
   `bootstrap-dev` 也先 materialize。
 - **`assignmentFile`** 这类相对路径相对**宿主进程 cwd** 解析, 容器里是 `/data/workspace`。
 - **`dsh plugin` 依赖 PATH 上的 pnpm**; 镜像里没有会报 `pnpm was not found`(Dockerfile 已装 pnpm@11)。
-- **流水线 success ≠ 已部署**: 部署阶段必须看日志里有没有 `[deploy] ps`。
+- **流水线 success ≠ 已部署**: 部署阶段必须看日志里有没有 `==> 部署完成`。
 - **开发实例与生产共用镜像, 但卷/端口/项目名独立**; 不要用普通 `docker compose up` 起
   `dev` 方向(会落到生产栈)。
 

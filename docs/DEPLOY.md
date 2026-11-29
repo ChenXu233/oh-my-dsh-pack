@@ -43,7 +43,19 @@ git tag v0.2.0 && git push cnb v0.2.0   # 上线：构建 :latest/:slim/:ci + �
 ```
 
 tag 流水线：构建 `:latest`（capable）、`:slim`（base）与 `:ci`（预置 profile）→ 推 `docker.cnb.cool` →
-SSH 上服务器执行 `~/bin/dsh-deploy.sh`（git pull → compose pull → `up -d --force-recreate`）。
+SSH 上服务器执行 `deploy/ci/remote-deploy.sh`（git fetch/checkout → compose pull → `up -d --force-recreate --wait`）。
+
+部署逻辑在仓库里，**服务器上不存副本**：
+
+| 文件 | 跑在哪 | 干什么 |
+|---|---|---|
+| `deploy/ci/deploy.sh` | 流水线 runner | 备好 SSH key → scp 部署文件到 `$REMOTE_DIR` → ssh 触发远程脚本 |
+| `deploy/ci/remote-deploy.sh` | 服务器 | 更新 checkout → `compose pull` → `up -d --force-recreate --wait`，起不来自动回滚上一版镜像 |
+
+> 旧方案是「服务器 `~/bin/dsh-deploy.sh` + 受限 key 的 `command=` 强制调用 + 脚本自更新」。
+> 它有自举问题：v0.2.4 / v0.2.5 两次部署红，都是因为服务器上那份旧副本救不了自己，
+> 而 `git pull` 只更新 `~/harness-deploy/deploy/` 下的文件。改成每次 scp 之后，
+> 「两份副本不同步」这件事从根上不存在了。
 
 服务器拉镜像是**匿名**的：制品库可见性跟随代码仓库，本仓库 Public，公开制品库制品
 「任何人都可以拉取，无需登录鉴权」。`~/.cnb-token` 只在仓库转私有时才有用——脚本容忍它缺失、
@@ -52,10 +64,9 @@ SSH 上服务器执行 `~/bin/dsh-deploy.sh`（git pull → compose pull → `up
 为什么 `--force-recreate`：方向目录是挂载的，只改清单时镜像不变，`up -d` 不会
 重启容器；强制重建才会重跑 entrypoint / plan-boot 并装新插件。
 
-> `deploy/dsh-deploy.sh` 改完**不用手工同步**了：脚本在 `git pull` 之后会比对
-> `~/harness-deploy/deploy/dsh-deploy.sh` 与 `~/bin/dsh-deploy.sh`，不同就覆盖并重入一次
-> （`DSH_DEPLOY_REEXEC=1` 保证只重入一层）。此前是手工同步，v0.2.4 就栽在这里：仓库里
-> 已经改成匿名拉取，服务器跑的仍是旧副本，部署照旧卡在 `docker login` 上。
+服务器上**只有数据**：`~/harness-deploy` 是 git checkout（`plans/` 靠它挂进容器），
+加上 `.env`（方向 / 镜像 / 对外地址）和 scp 下来的 `docker-compose.yml`、`remote-deploy.sh`。
+`remote-deploy.sh` 每次部署都被覆盖一次，所以你改了它，下一个 tag 就生效，不用登服务器。
 
 **验证真的部署了（不要只看 success）：**
 
@@ -97,6 +108,11 @@ DEPLOY_SSH_KEY: |
   -----BEGIN OPENSSH PRIVATE KEY-----
   ...
   -----END OPENSSH PRIVATE KEY-----
+# 可选（都有默认值）:
+# DEPLOY_SSH_USER: root      # 私钥挂在哪个账号的 authorized_keys 上
+# DEPLOY_SSH_PORT: "22"
+# DEPLOY_STACK_USER: ubuntu  # 私钥挂 root、栈目录属主是 ubuntu 时填这个, 脚本会 sudo -u 切过去
+# DEPLOY_KNOWN_HOSTS: |      # ssh-keyscan 的输出; 配了就 StrictHostKeyChecking=yes
 allow_slugs:
   - ChenXu233/oh-my-dsh-pack
 allow_branches:
@@ -111,14 +127,18 @@ allow_events:
 > 所以 `v*` 也要放行。`github-sync.yml` 同时被 push 和 tag 流水线引用，
 > 它的 `allow_events` / `allow_branches` 同样要含 `tag_push` 和 `v*`。
 
-服务器 `authorized_keys` 里的部署 key 带 `restrict,command="/home/ubuntu/bin/dsh-deploy.sh"`：
-拿不到 shell，只能跑部署脚本。脚本里有 `sudo docker`，等价 root 级能力。
+部署 key 现在**不需要** `command=` 那个强制项了（旧方案靠它把 key 锁死在
+`~/bin/dsh-deploy.sh` 上，那也正是两份副本不同步的根源）。现在 key 必须有 shell，
+因为流水线要 `mkdir` / `scp` / `sh`。代价与对策：
 
-> **这条防线现在等于「仓库里 `deploy/dsh-deploy.sh` 的评审」。** 脚本会自更新到服务器
-> （见 3 节），也就是说**任何一次合进 main 的改动，下一次 tag 部署就会在服务器上以
-> `sudo docker` 的权限执行**。改动这个文件请按「能 root 服务器」的标准评审，
-> 不要合并来路不明的修改。想要更强的隔离，就得换掉「脚本内容固定」这个前提，
-> 比如把 `sudo` 收窄到具体的 compose 子命令。
+- 强烈建议 `restrict` 之外再加 `from="<CNB 出口 IP>"`，或专用一把只能登录该机器的 key；
+- `deploy/ci/remote-deploy.sh` 里是 `docker compose`（多数机器上需要 sudo），
+  等价 root 级能力。**任何合进 main 的改动，下一次 tag 部署就会在服务器上执行**，
+  改这两个脚本请按「能 root 服务器」的标准评审。
+
+> 为什么放弃 `command=` 方案：它把「逻辑」放在服务器上，仓库里的修改要靠脚本自更新过去，
+> 而自更新只有在新副本已经登陆之后才生效 —— 两次发布（v0.2.4 / v0.2.5）就是这么连红的。
+> 逻辑留在流水线里、每次 scp，看起来"服务器上的权限放大了"，实际上**减少了服务器上不可见的副本**。
 
 > **不要把服务器密钥提交进仓库。** 两个原因：
 > 一是这把私钥等于服务器 root（脚本里有 `sudo docker`），进了 git 历史就再也删不干净——
@@ -146,8 +166,11 @@ docker compose -f docker-compose.dev.yml down -v           # 重置（连卷清�
 | 流水线在 deploy 阶段红 | 密钥缺 `DEPLOY_SSH_KEY` / `DEPLOY_HOST` | 看 ERROR 行，补密钥仓库 |
 | imports 报 404/403 | slug / 分支 / `allow_*` 不匹配 | 核对 URL 与 allow 规则 |
 | 流水线绿但服务器没变 | 部署阶段被跳过 | 现在缺变量会 exit 1；查 deploy 日志 |
-| 部署日志停在 `docker pull`，报 `unauthorized` | 服务器 `~/.cnb-token` 过期了 | 删掉它即可（公开制品库匿名可拉）；脚本已能自动退回匿名 |
-| 部署日志里还是老的步骤顺序（有 `docker login` 且失败） | 服务器 `~/bin/dsh-deploy.sh` 是旧副本，自更新逻辑自己也还没跟上 | 一次性手工覆盖：`cp ~/harness-deploy/deploy/dsh-deploy.sh ~/bin/`，之后脚本自己会保持同步 |
+| 部署日志停在 `docker pull`，报 `unauthorized` | 服务器存了过期的 `~/.cnb-token` 之类凭据 | 删掉即可（公开制品库匿名可拉） |
+| SSH 报 `Permission denied (publickey)` | 私钥与服务器 `authorized_keys` 里的公钥不配对，或 `DEPLOY_SSH_USER` 写错 | 重新生成 key，公钥追加到对应账号；`DEPLOY_SSH_USER` 与账号对齐 |
+| SSH 报 `PTY allocation request failed` / 命令被忽略 | 旧 key 还带 `command=` 强制项 | 去掉 `command=`，只要 `restrict`（见 5 节） |
+| 部署报 `checkout <sha> 失败` | 服务器上 `~/harness-deploy` 不是 CNB 的 clone，或该 commit 还没 fetch 到 | 确认 origin 指向 CNB 且是公开仓库（匿名 HTTPS 可读） |
+| 部署报 `git fetch` 要求输入密码 | 服务器上的 remote 指向私有地址 / 用 SSH 地址 | 改回 `https://cnb.cool/<slug>.git` |
 | tag 流水线在 Prepare 阶段红，报 `does not conform to allow_events` | 密钥仓库没放行 `tag_push`（或 `allow_branches` 没放行 `v*`） | 在密钥仓库 Web 编辑补上 |
 | 改了清单没生效 | 容器没重启 | `sudo docker compose up -d --force-recreate` |
 | 所有插件安装失败，pnpm 报 `ERR_PNPM_INVALID_DEPENDENCY_NAME` | 清单用了 `name version`（空格） | 改成 `name@version`，清掉 profile 里的坏 key 后重启 |
@@ -159,7 +182,7 @@ docker compose -f docker-compose.dev.yml down -v           # 重置（连卷清�
 
 ## 8. 上线验收
 
-- [ ] 流水线绿，deploy 阶段日志有 `[deploy] ps`
+- [ ] 流水线绿，deploy 阶段日志有 `==> 部署完成: <镜像>:<tag>`
 - [ ] 服务器 `git log -1` == CNB main
 - [ ] `docker compose ps` 显示 healthy
 - [ ] `docker logs harness-dsh` 有 `[plan]`（开发实例还要有 `[dev]`）
