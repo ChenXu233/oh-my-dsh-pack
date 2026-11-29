@@ -11,13 +11,13 @@
 # 方向(plans/)的日常来源是挂载: compose 挂 ./plans:/opt/plans:ro, 改清单不用重建。
 # 镜像里另外内嵌一份默认值到 /opt/plans-default(见 scripts/bake-plans.sh):
 # 云原生开发这类没有 compose、也挂不了宿主目录的环境, 靠它才起得来。
-ARG DSH_VERSION=0.2.3-alpha.3
+ARG DSH_VERSION=0.2.2-rc.5
 
 # ============================================================================
 # base: 所有档位共用的底座
 # ============================================================================
-# node 24: dsh 0.2.3-alpha.3 的 engines 要求 ^24.22.3 || >=26.13.1
-# (所以 tag 钉到 24.22, 不能只写 24; 别改回 22)
+# node 24: dsh 0.2.2-rc.5 的 engines 是 >=24.9.0, 24.22 满足。
+# 钉 24.22 而不是 24 是为回切 0.2.3-alpha 留余地(那支要求 ^24.22.3 || >=26.13.1)。
 FROM node:24.22-bookworm-slim AS base
 ARG DSH_VERSION
 ENV NODE_ENV=production

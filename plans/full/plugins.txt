@@ -3,8 +3,8 @@
 @copylee/dsh-computer-use@0.8.7
 @hytime/dsh-thinking-effort@0.4.2
 @linxin666/dsh-client-ui-git-graph@0.4.14
-@linxin666/dsh-client-ui-skill-explorer@0.4.22
-@linxin666/dsh-client-ui-task-board@0.4.22
+@linxin666/dsh-client-ui-skill-explorer@0.4.21
+@linxin666/dsh-client-ui-task-board@0.4.21
 @michengai/dsh-archive-manager@1.5.0
 @michengai/dsh-btw@1.4.3
 @tonydua/dsh-web-search-exa@0.2.3
