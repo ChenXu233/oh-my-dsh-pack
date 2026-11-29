@@ -14,6 +14,23 @@ cd "$HOME/harness-deploy"
 echo "[deploy] git pull (origin = CNB)"
 git pull --ff-only
 
+# 自更新: 流水线执行的是服务器上的 ~/bin/dsh-deploy.sh, 它是本文件的副本,
+# git pull 只更新仓库里的 deploy/dsh-deploy.sh, 不会顺带更新它。v0.2.4 就栽在这:
+# 仓库里已经是匿名拉取版, 服务器跑的仍是那一版之前要 login 的, 部署照旧卡住。
+# 所以 pull 完比一次, 不同就覆盖并重入。用 mv 做原子替换(同目录 rename),
+# 正在读旧文件的 bash 不受影响; 重入后两次比对相同, 不会循环。
+SELF="$HOME/bin/dsh-deploy.sh"
+SRC="$HOME/harness-deploy/deploy/dsh-deploy.sh"
+if [ -f "$SRC" ] && ! cmp -s "$SRC" "$SELF" && [ "${DSH_DEPLOY_REEXEC:-0}" != "1" ]; then
+  echo "[deploy] 同步脚本 $SRC -> $SELF, 重入"
+  if mkdir -p "$HOME/bin" \
+     && cp "$SRC" "$SELF.tmp" && chmod 755 "$SELF.tmp" && mv -f "$SELF.tmp" "$SELF"; then
+    DSH_DEPLOY_REEXEC=1 exec "$SELF" "$@"
+  fi
+  # 同步失败不该挡住发布: 旧脚本能跑就跑, 只是这次用的是上一版逻辑
+  echo "[deploy] WARN 脚本同步失败, 继续用当前版本"
+fi
+
 # 镜像在公开制品库(可见性跟随代码仓库, 本仓库 Public), 匿名就能拉,
 # 凭据从来不是必需品。之前这里是无条件 login $HOME/.cnb-token, 结果
 # 那个 token 一过期(2026-11-28)整条部署就卡在 login 上, 后面的

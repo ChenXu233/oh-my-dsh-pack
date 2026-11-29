@@ -121,7 +121,8 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 - **不在仓库里放密钥**。CNB 没有 GitLab 的 `from_secret`; 敏感值放**密钥仓库**, 用 `imports` 注入。
   密钥仓库禁止 clone 与本地 push, 只能 Web 编辑。文件里用 `allow_slugs` / `allow_branches` /
   `allow_events` 声明最小可引用范围。
-  服务器的 SSH 私钥尤其不能进仓库: 它等价 root(`dsh-deploy.sh` 里有 `sudo docker`),
+  服务器的 SSH 私钥尤其不能进仓库: 它等价 root(`dsh-deploy.sh` 里有 `sudo docker`,
+  且该脚本会自更新到服务器, 所以它的评审等价于「给服务器 root」),
   而 GitHub 是公开镜像, `raw.githubusercontent.com` 匿名可读, 提交即等于公开, 且 git 历史删不干净。
 - **能不用凭据就别用**。镜像在公开制品库, 服务器 `compose pull` 匿名即可;
   `~/harness-deploy/.cnb-token` 只在仓库转私有时才需要, 且脚本允许它缺失/过期(自动退回匿名)。
@@ -137,7 +138,7 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 | `entrypoint.sh` / `scripts/plan-boot.sh` | **是** | 是 |
 | `bootstrap-dev/**` / `scripts/sync-plugin.ps1` | 否 | 否(只影响开发实例) |
 | `Dockerfile` | **是** | 是 |
-| `.cnb.yml` / `deploy/*.sh` | 否 | 是(改 `dsh-deploy.sh` 还要同步服务器 `~/bin/`) |
+| `.cnb.yml` / `deploy/*.sh` | 否 | 是(`dsh-deploy.sh` 由脚本自更新同步到服务器 `~/bin/`) |
 | `docs/*` / `README*` / `AGENT.md` | 否 | 否(只推分支即可) |
 
 ## 7. 机制备忘(改之前先懂)
