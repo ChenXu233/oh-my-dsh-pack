@@ -65,6 +65,21 @@ sudo docker logs harness-dsh | grep '\[plan\]'
 把 `docker-compose.yml` 的 `DSH_IMAGE` 指向具体 tag（如 `:v0.1.0` / `:v0.1.0-slim`），
 或重新打一个指向旧提交的 tag。
 
+## 4.1 制品标签清理：交给平台
+
+流水线里不写清理脚本。仓库「设置 → 制品」有一项 **Docker 标签清理策略**：
+
+- 「自动清理标签」勾上，每日凌晨执行
+- 「最多保留 N 个标签」，推送时间更早的先清
+- 可勾跳过：`latest`、语义化版本（`1.2.3`）、带前缀的语义化版本（`v1.2.3`）、
+  近 7 天有拉取记录的标签，以及最多 10 条自定义 glob（如 `release-*`）
+
+它由平台执行，不需要 `registry-package-delete:rw` 的令牌；清理后未引用的 artifact
+由 GC 回收。建议至少勾「跳过带前缀的语义化版本标签」，否则 `v0.1.0` 这类回滚点会被按数量清掉。
+
+> 之前 `.cnb.yml` 里手写过一段 `prune artifact tags older than 3 months`，2026-11 已删：
+> 它要单独的删除令牌，失败又会挡住部署。参见 Issue #13。
+
 ## 5. 密钥：CNB 密钥仓库
 
 CNB 没有 `from_secret`。敏感值放**密钥仓库**，用 `imports` 注入；仓库禁止 clone，
@@ -122,6 +137,7 @@ docker compose -f docker-compose.dev.yml down -v           # 重置（连卷清�
 | 插件装了但没挂载（设置页不出现） | 该包 `cordis.patch.yml` 为空（如 mesh），`add` 只装包 | 在 `plans/<方向>/patch.yml` 加 `- insert: - id: <id>`；`dsh --dump-config` 里搜得到才算挂上 |
 | `dsh plugin` 报 pnpm 缺失 | 镜像没装 pnpm | Dockerfile 里 `npm install -g pnpm@11` |
 | dev 实例第一次 link 失败 | profile 还没落地 | 脚本已先 `--dump-config`；看 `[dev]` 日志 |
+| 旧版本 tag 越堆越多 | 平台清理策略没开 | 仓库「设置 → 制品 → Docker 标签清理策略」，见 4.1 节 |
 
 ## 8. 上线验收
 

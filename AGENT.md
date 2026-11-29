@@ -50,6 +50,8 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
   `allow_events` 必须含 `tag_push`, `allow_branches` 必须含 `v*`(tag 事件的
   `CNB_BRANCH` 是 tag 名)。否则 Prepare 阶段直接失败, 不会构建也不会部署。
 - 不要为了"让它部署"而在 push 阶段偷偷加 deploy; 也不要给每个 push 自动打 tag。
+- **不要在流水线里写制品标签清理**。清理归平台: 仓库「设置 → 制品 → Docker 标签清理策略」
+  每天凌晨清一次, 不需要删除令牌; 自写 prune 脚本已删(它会额外要令牌, 还容易挡部署, 见 Issue #13)。
 
 ## 3. 三层结构: 镜像 = 环境, 方向 = 数据, 实例 = 隔离
 
