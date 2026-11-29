@@ -119,16 +119,22 @@ tgz 一次改动要重打一次，但换来的是依赖真的被装上、和发�
   所以 `plans/full/config/mesh-config.json` 必须预置 `{"peers": []}`（首启落地，之后归插件维护）。
 - **配置来源**：`publicUrl` / `hub` / `peers` 只认 `mesh-config.json`，写进 `patch.yml` 会被 schema 丢掉。
 
-### 已知问题：`@chenxu233/dsh-agent-teams` 在 0.2.3 上激活失败
+### 为什么钉在 0.2.2-rc.5 而不是 0.2.3-alpha
 
-dsh 0.2.3-alpha.2 起 cordis 升到 4.2（`root` 从普通属性改成了 symbol 键），
-`@chenxu233/dsh-agent-teams@0.2.6` 里读 `ctx.root` 的那行会抛
-`Error: cannot get property "root" without inject`，整个条目激活失败。
+0.2.3-alpha 是 alpha 通道（npm `dist-tags` 里 `latest` 仍是 `0.2.2-rc.5`），
+上了它有实测的坑：
 
-影响面：`full` 少一组 `agent_teams_*` 工具（其余 23 个插件正常），
-`ci` 镜像预装的唯一插件就是它，headless 也就没有这组工具；启动不受影响（只 WARN）。
-修法在插件仓库（改成 `inject` 拿 root，或改用 `ctx[Context.root]`），等它发新版本再把
-`plans/full/plugins.txt` 和 Dockerfile 的 ci 阶段版本抬上去。
+- `@chenxu233/dsh-agent-teams@0.2.6` 在 0.2.3-alpha.2 上激活失败：cordis 升到 4.2
+  （`root` 从普通属性改成 symbol 键），它读 `ctx.root` 的那行抛
+  `Error: cannot get property "root" without inject`。`full` 少一组 `agent_teams_*`
+  工具，`ci` 镜像预装的唯一插件就是它，headless 那组工具也一起没了。
+  在 0.2.2-rc.5 上实测正常激活。
+- `@linxin666/dsh-client-ui-skill-explorer` / `dsh-client-ui-task-board` 的 0.4.22
+  声明 `@deepseek-ai/dsh: >=0.2.3-alpha.2`，在 0.2.2 上会被 `dsh plugin add` 按
+  peer 版本拦下（要 `allow-version --accept-risk` 才装）。所以清单钉在 0.4.21。
+
+回切 0.2.3-alpha 时要做两件事：把 `plans/full/plugins.txt` 这两个包抬到 0.4.22，
+然后确认 agent-teams 是否已修（修好后 Dockerfile ci 阶段的版本跟着抬）。
 
 ## CI 用法（ci 方向）
 
