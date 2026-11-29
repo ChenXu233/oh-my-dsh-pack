@@ -43,8 +43,11 @@ git tag v0.2.0 && git push cnb v0.2.0   # 上线：构建 :latest/:slim/:ci + �
 ```
 
 tag 流水线：构建 `:latest`（capable）、`:slim`（base）与 `:ci`（预置 profile）→ 推 `docker.cnb.cool` →
-SSH 上服务器执行 `~/bin/dsh-deploy.sh`（git pull → docker login → compose pull →
-`up -d --force-recreate`）。
+SSH 上服务器执行 `~/bin/dsh-deploy.sh`（git pull → compose pull → `up -d --force-recreate`）。
+
+服务器拉镜像是**匿名**的：制品库可见性跟随代码仓库，本仓库 Public，公开制品库制品
+「任何人都可以拉取，无需登录鉴权」。`~/.cnb-token` 只在仓库转私有时才有用——脚本容忍它缺失、
+也容忍它过期失效（失效时 `docker logout` 退回匿名；带着失效凭据反而会被拒，连公开制品都拉不下来）。
 
 为什么 `--force-recreate`：方向目录是挂载的，只改清单时镜像不变，`up -d` 不会
 重启容器；强制重建才会重跑 entrypoint / plan-boot 并装新插件。
@@ -110,6 +113,12 @@ allow_events:
 拿不到 shell，只能跑部署脚本。脚本里有 `sudo docker`，等价 root 级能力，收窄方式是
 “脚本内容固定”。
 
+> **不要把服务器密钥提交进仓库。** 两个原因：
+> 一是这把私钥等于服务器 root（脚本里有 `sudo docker`），进了 git 历史就再也删不干净——
+> GitHub 是公开镜像，`raw.githubusercontent.com` 匿名可读，等于直接公开；
+> 二是流水线本身并不需要仓库里的任何凭据，`imports` 从密钥仓库注入已经够用。
+> 想让服务器少存东西，正解不是把密钥搬进仓库，而是**根本不用凭据**（见上一节，匿名拉取已够）。
+
 ## 6. 开发实例（只给插件作者）
 
 ```bash
@@ -130,6 +139,7 @@ docker compose -f docker-compose.dev.yml down -v           # 重置（连卷清�
 | 流水线在 deploy 阶段红 | 密钥缺 `DEPLOY_SSH_KEY` / `DEPLOY_HOST` | 看 ERROR 行，补密钥仓库 |
 | imports 报 404/403 | slug / 分支 / `allow_*` 不匹配 | 核对 URL 与 allow 规则 |
 | 流水线绿但服务器没变 | 部署阶段被跳过 | 现在缺变量会 exit 1；查 deploy 日志 |
+| 部署日志停在 `docker pull`，报 `unauthorized` | 服务器 `~/.cnb-token` 过期了 | 删掉它即可（公开制品库匿名可拉）；脚本已能自动退回匿名 |
 | tag 流水线在 Prepare 阶段红，报 `does not conform to allow_events` | 密钥仓库没放行 `tag_push`（或 `allow_branches` 没放行 `v*`） | 在密钥仓库 Web 编辑补上 |
 | 改了清单没生效 | 容器没重启 | `sudo docker compose up -d --force-recreate` |
 | 所有插件安装失败，pnpm 报 `ERR_PNPM_INVALID_DEPENDENCY_NAME` | 清单用了 `name version`（空格） | 改成 `name@version`，清掉 profile 里的坏 key 后重启 |

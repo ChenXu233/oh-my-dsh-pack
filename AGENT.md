@@ -121,6 +121,11 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 - **不在仓库里放密钥**。CNB 没有 GitLab 的 `from_secret`; 敏感值放**密钥仓库**, 用 `imports` 注入。
   密钥仓库禁止 clone 与本地 push, 只能 Web 编辑。文件里用 `allow_slugs` / `allow_branches` /
   `allow_events` 声明最小可引用范围。
+  服务器的 SSH 私钥尤其不能进仓库: 它等价 root(`dsh-deploy.sh` 里有 `sudo docker`),
+  而 GitHub 是公开镜像, `raw.githubusercontent.com` 匿名可读, 提交即等于公开, 且 git 历史删不干净。
+- **能不用凭据就别用**。镜像在公开制品库, 服务器 `compose pull` 匿名即可;
+  `~/harness-deploy/.cnb-token` 只在仓库转私有时才需要, 且脚本允许它缺失/过期(自动退回匿名)。
+  所以「把密钥放仓库让 runner 直接推」这个念头, 出发点(少折腾凭据)对, 方向反了。
 - 宿主机路径用环境变量传(`DSH_DEV_PLUGINS`), 默认值是服务器侧通用路径。
 
 ## 6. 改动的影响面
