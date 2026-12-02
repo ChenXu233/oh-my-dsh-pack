@@ -67,6 +67,16 @@ DSH_NPC_EXTRA_PATCH   覆盖层：不进镜像的临时改动
 **没有角色表也能用**：缺 `DSH_NPC_ROLE_TABLE` 时角色名直接当模型 ID，
 所以一个只有模型层的仓库上手成本是「一个 patch 文件 + 一行 script」。
 
+**镜像里有哪些入口位置**，接的时候别猜：
+
+| 路径 | 是什么 |
+|---|---|
+| `/opt/scripts/run-npc.sh` | 入口（也是镜像 `ENTRYPOINT`） |
+| `/opt/scripts/plan-boot.sh` | 由入口调起，负责装插件、叠 patch、exec dsh |
+| `/opt/plans-default/npc/patch.yml` | 方向层补丁（`run-npc.sh` 的查找路径之一） |
+| `/opt/npc/patch.yml` | 模型层补丁的默认位置（放你自己的） |
+| `/opt/npc-home` | `DSH_HOME`：headless profile 已烤好，含 agent-teams 与 exa |
+
 **进度回显**：`scripts/todo-progress.mjs` 读 dsh 会话日志里的 `todo_write` 快照——
 headless 的 `--json` 投影里没有 `todo/write`，只能在日志里捞。运行中打 `[npc] todo n/m`
 进构建日志，结束时拼成清单附在评论末尾。平台那份「执行计划」（`StatusItem.tasks`）
