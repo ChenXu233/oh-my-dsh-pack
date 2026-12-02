@@ -38,10 +38,10 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 
 | 动作 | 发生什么 | 是否动生产 |
 |---|---|---|
-| 推分支 `git push origin main` | 同步 GitHub 镜像 + 构建 capable/ci 验证 | ❌ 不动 |
+| 推分支 `git push origin main` | 同步 GitHub 镜像 + 构建 capable/ci/npc 验证 | ❌ 不动 |
 | 推 tag `git push origin v0.2.0` | 构建四档 → 推 `:latest`/`:slim`/`:ci`/`:npc` + 版本 tag → SSH 部署 | ✅ 动 |
 
-- push 阶段只构建 capable + ci: `slim` 就是 base 加空行, capable 能过则 slim 必过; ci 是预置 profile 档，单独验。
+- push 阶段只构建 capable + ci + npc: `slim` 就是 base 加空行, capable 能过则 slim 必过; ci 是预置 profile 档，npc 是 ci + cnb CLI + exa，各自单独验。
 - 推 tag 额外推 `:ci` / `:npc` / `:<tag>-ci` / `:<tag>-npc` 制品包；也可在 main 分支详情页点「构建 CI 制品包」只推 `:ci`（不动生产）。
 - `.cnb.yml` 里 `main: push:` 只允许 build + sync; 绝不能引用 `dsh-deploy.yml`。
 - 部署流程: runner 跑 `deploy/ci/deploy.sh` → scp 部署文件 → ssh 执行 `remote-deploy.sh`
