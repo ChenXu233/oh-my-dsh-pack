@@ -101,8 +101,9 @@ USER node
 # 直接把 profile 放在 DSH_HOME 里最省事。这里刻意把 DSH_HOME 指到 /opt/npc-home —
 # base 的 /data/dsh-home 是 VOLUME，构建期写进去的东西运行时会挂个空卷盖掉。
 #
-# 方向目录不 COPY: .dockerignore 排了 plans/，base 阶段已经用 git archive 把
-# 它烤进 /opt/plans-default，run-npc.sh 会从那里找 npc 方向。
+# 方向目录只 COPY 了 npc 一个（.dockerignore 里 plans/* 全排、单独放行 plans/npc）。
+# bake-plans.sh 那套「从 git archive 读 plans/」在这里指望不上：构建上下文里没有 .git，
+# 所以直接落到 run-npc.sh 的查找路径 /opt/plans-default/npc 上。
 #
 # 用法（消费方的 .cnb.yml）：
 #   script: /opt/npc/run-npc.sh
@@ -126,6 +127,7 @@ RUN mkdir -p /opt/npc-home/profiles /opt/npc \
  && rm -rf /root/.npm /root/.cache/pnpm \
  && chown -R node:node /opt/npc-home /opt/npc
 
+COPY --chown=node:node plans/npc /opt/plans-default/npc
 COPY --chown=node:node scripts/run-npc.sh scripts/todo-progress.mjs scripts/plan-boot.sh /opt/scripts/
 RUN chmod +x /opt/scripts/run-npc.sh /opt/scripts/plan-boot.sh
 

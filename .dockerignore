@@ -2,7 +2,11 @@
 node_modules
 *.tar.gz
 .env
-plans
+# 方向目录靠 compose 挂载（./plans:/opt/plans:ro），不进构建上下文 ——
+# 但排除的是 plans/* 而不是 plans 本身: 目录一旦整体排除，后面的 ! 就救不回来。
+# npc 方向是唯一例外，它要烤进 :npc 镜像 —— NPC 容器既没有 compose 也没有挂载。
+plans/*
+!plans/npc
 docs
 deploy
 bootstrap-dev
