@@ -1,0 +1,12 @@
+# npc 方向的插件清单 —— 有意留空。
+# ---------------------------------------------------------------------------
+# 搜索插件 @tonydua/dsh-web-search-exa 已经在 :npc 镜像的构建期烤进 headless
+# profile（见 Dockerfile 的 npc 阶段），这里再写一遍等于每次冷启都 dsh plugin add。
+#
+# NPC 容器每次都从同一个镜像起，$DSH_HOME 是镜像里烤好的那份，不是卷。
+# 所以：要加插件就改 Dockerfile 的 npc 阶段重建镜像，不要写这里。
+#
+# 明确不要的：
+#   dsh-gemini-tool-schema   # 往 stdout 打印，会把结论污染成 JSON 垃圾
+#   slash 命令类插件         # headless 不走 composer command runtime
+# ---------------------------------------------------------------------------

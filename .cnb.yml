@@ -15,6 +15,7 @@
 #   :slim    = slim     chat                  (只有 node + dsh + pnpm + git)
 # 三档用同一个 Dockerfile, 只是 --target 不同; 方向(plans/)挂载, 不进镜像。
 #   :ci      = base + 预置 headless profile (agent-teams)，一次性任务零冷装。
+#   :npc     = ci + cnb CLI + exa 插件，给 CNB NPC 当入口（Issue/PR 评论触发）。
 #
 # GitHub 镜像: 用官方插件 tencentcom/git-sync 推送。
 #   旧版用 GitLab 的 from_secret 拿 token, CNB 不认, 变量恒为空,
@@ -94,6 +95,12 @@ main:
             docker build --target ci \
               -t oh-my-dsh-pack:verify-ci --build-arg DSH_VERSION=0.2.2-rc.5 .
 
+        # npc 档同理: 它 FROM ci 再加 cnb CLI + exa 插件, 任一环挂了都要在合并前发现
+        - name: build npc image (verify only)
+          script: |
+            docker build --target npc \
+              -t oh-my-dsh-pack:verify-npc --build-arg DSH_VERSION=0.2.2-rc.5 .
+
 "v*":
   tag_push:
     - services:
@@ -106,6 +113,7 @@ main:
             docker build --target capable -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:latest --build-arg DSH_VERSION=0.2.2-rc.5 .
             docker build --target slim -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:slim --build-arg DSH_VERSION=0.2.2-rc.5 .
             docker build --target ci -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci --build-arg DSH_VERSION=0.2.2-rc.5 .
+            docker build --target npc -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:npc --build-arg DSH_VERSION=0.2.2-rc.5 .
 
         - name: push image
           script: |
@@ -113,15 +121,18 @@ main:
             docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:latest
             docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:slim
             docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci
+            docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:npc
             # tag 名同时作为镜像 tag, 方便回滚到指定版本
             TAG="${CNB_BRANCH:-unknown}"
             docker tag docker.cnb.cool/chenxu233/oh-my-dsh-pack:latest docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG
             docker tag docker.cnb.cool/chenxu233/oh-my-dsh-pack:slim   docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG-slim
             docker tag docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci     docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG-ci
+            docker tag docker.cnb.cool/chenxu233/oh-my-dsh-pack:npc    docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG-npc
             docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG
             docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG-slim
             docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG-ci
-            echo "pushed: latest, slim, ci, $TAG, $TAG-slim, $TAG-ci"
+            docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:$TAG-npc
+            echo "pushed: latest, slim, ci, npc, $TAG, $TAG-slim, $TAG-ci, $TAG-npc"
 
         # tag 也要同步, 否则 GitHub 上没有可回滚的版本点
         - name: sync tag to github

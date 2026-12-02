@@ -214,8 +214,12 @@ case "$ENTRY" in
     ;;
   headless)
     # PLAN_ARGS 让 plan.env 固化 dsh 调用参数(如 --json), 不依赖调用方每次手写
+    if [ -n "${1:-}" ]; then EXTRA_NOTE="+$# 个调用方参数"; else EXTRA_NOTE=""; fi
     set -- $PLAN_ARGS "$@"
-    echo "[plan] boot headless profile args=$*"
+    # 只回显方向固化的参数, 不回显调用方传进来的内容:
+    # 那通常是一整段 prompt(NPC 场景甚至带角色人设), 打进日志既没用又容易被
+    # 消费方当成模型输出。用 ci-run.sh 时它还会让 --json 流多出非 JSON 行。
+    echo "[plan] boot headless profile plan_args=${PLAN_ARGS:-<none>}${EXTRA_NOTE}"
     # shellcheck disable=SC2086
     exec dsh --profile "$PROFILE" $PATCH_ARGS "$@"
     ;;

@@ -1,8 +1,10 @@
 # syntax=docker/dockerfile:1
 #
-# 一个镜像仓, 两档环境:
+# 一个镜像仓, 四档 target:
 #   --target slim    只有 dsh 本体 + 启动脚本          -> :slim   (chat)
 #   --target capable + Python/LibreOffice/中文字体     -> :latest (full / harness / dev)
+#   --target ci       + 预置 headless profile          -> :ci     (一次性 CI 任务)
+#   --target npc      ci + cnb CLI + exa 插件          -> :npc    (CNB Issue/PR 触发的 NPC)
 #
 # 为什么必须分档: PPT/文档/PDF 这些能力靠的是系统依赖(office 技能会去找
 # Python 库和 LibreOffice), 装插件装不出来。把 LibreOffice 塞进所有档位
@@ -86,6 +88,53 @@ RUN mkdir -p /opt/ci-home /opt/ci-profile \
  && rm -rf /opt/ci-home /root/.npm /root/.cache/pnpm \
  && chown -R node:node /opt/ci-profile
 USER node
+
+# ============================================================================
+# npc: 给 CNB NPC 当入口 (Issue/PR 评论触发的一次性任务)
+# ----------------------------------------------------------------------------
+# 底座就是 ci 档，差别只有三件事:
+#   1. 多装 cnb CLI —— 结论靠它自己发回评论，不是平台代发;
+#   2. 多装 exa 搜索插件 —— NPC 容器每次都是新的，运行时装等于每次 @ 都重来一遍;
+#   3. ENTRYPOINT 换成 run-npc.sh —— 拼 prompt、跑 dsh、回评论都在那一个脚本里。
+#
+# 为什么不像 ci 那样留个 /opt/ci-profile 等运行时还原: NPC 不需要跨任务复用，
+# 直接把 profile 放在 DSH_HOME 里最省事。这里刻意把 DSH_HOME 指到 /opt/npc-home —
+# base 的 /data/dsh-home 是 VOLUME，构建期写进去的东西运行时会挂个空卷盖掉。
+#
+# 方向目录不 COPY: .dockerignore 排了 plans/，base 阶段已经用 git archive 把
+# 它烤进 /opt/plans-default，run-npc.sh 会从那里找 npc 方向。
+#
+# 用法（消费方的 .cnb.yml）：
+#   script: /opt/npc/run-npc.sh
+#   另有可选的 DSH_NPC_PATCH（本仓库的模型表）与 DSH_NPC_ROLE_TABLE（角色反查表）。
+# ============================================================================
+FROM ci
+USER root
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ripgrep jq \
+ && rm -rf /var/lib/apt/lists/* \
+ && npm install -g @cnbcool/cnb-cli \
+ && npm cache clean --force
+
+# 先搬 ci 档预置的 profile（含 agent-teams）再装 exa: dsh plugin 在空
+# DSH_HOME 里会建一份空 profile，agent-teams 会一起丢。
+RUN mkdir -p /opt/npc-home/profiles /opt/npc \
+ && cp -a /opt/ci-profile/headless /opt/npc-home/profiles/headless \
+ && DSH_HOME=/opt/npc-home dsh plugin --profile headless add "@tonydua/dsh-web-search-exa@0.2.3" \
+ && DSH_HOME=/opt/npc-home dsh --profile headless --dump-config >/dev/null \
+ && rm -rf /root/.npm /root/.cache/pnpm \
+ && chown -R node:node /opt/npc-home /opt/npc
+
+COPY --chown=node:node scripts/run-npc.sh scripts/todo-progress.mjs scripts/plan-boot.sh /opt/scripts/
+RUN chmod +x /opt/scripts/run-npc.sh /opt/scripts/plan-boot.sh
+
+USER node
+ENV DSH_HOME=/opt/npc-home
+
+# 不用 pack 的 entrypoint：它先跑 bootstrap 再 exec plan-boot，而 NPC 场景要的是
+# 「跑一次 dsh、把结论发回评论」，由 run-npc.sh 自己决定什么时候起 plan-boot。
+ENTRYPOINT ["/opt/scripts/run-npc.sh"]
 
 # ============================================================================
 # capable: 能"出东西"的一档 (full / harness / dev)

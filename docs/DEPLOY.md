@@ -39,10 +39,10 @@ sudo docker compose logs dsh | grep 'dsh web:'   # 拿带 token 的登录 URL
 ```bash
 git add -A && git commit -m "..."
 git push cnb main          # 验证：构建 capable + ci
-git tag v0.2.0 && git push cnb v0.2.0   # 上线：构建 :latest/:slim/:ci + 推 + 部署
+git tag v0.2.0 && git push cnb v0.2.0   # 上线：构建 :latest/:slim/:ci/:npc + 推 + 部署
 ```
 
-tag 流水线：构建 `:latest`（capable）、`:slim`（base）与 `:ci`（预置 profile）→ 推 `docker.cnb.cool` →
+tag 流水线：构建 `:latest`（capable）、`:slim`（base）、`:ci`（预置 profile）与 `:npc`（ci + cnb CLI + exa）→ 推 `docker.cnb.cool` →
 SSH 上服务器执行 `deploy/ci/remote-deploy.sh`（git fetch/checkout → compose pull → `up -d --force-recreate --wait`）。
 
 部署逻辑在仓库里，**服务器上不存副本**：
