@@ -44,7 +44,7 @@ CNB 的 Issue/PR 评论 `@某角色` 会触发一条流水线。两种挂法的�
 本方向服务第二条。消费方的 `.cnb.yml` 只写一行：
 
 ```yaml
-script: /opt/npc/run-npc.sh
+script: /opt/scripts/run-npc.sh
 ```
 
 镜像里已经齐了：headless profile（含 agent-teams）、exa 搜索插件、`cnb` CLI。

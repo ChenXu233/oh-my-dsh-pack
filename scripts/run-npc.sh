@@ -7,7 +7,7 @@
 # 这是 pack 里唯一「不是起服务」的入口，和 ci 的方向一样是一次性的，差别在于
 # 它要把对话搬到评论里。用法（由仓库的 .cnb.yml 指定，不是你手敲）：
 #
-#   script: /opt/npc/run-npc.sh
+#   script: /opt/scripts/run-npc.sh
 #
 # 三项输入全来自环境变量：
 #   CNB_NPC_NAME  角色名（平台上 @ 括号里那个）；默认当模型 ID 用

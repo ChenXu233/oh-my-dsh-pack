@@ -106,7 +106,7 @@ USER node
 # 所以直接落到 run-npc.sh 的查找路径 /opt/plans-default/npc 上。
 #
 # 用法（消费方的 .cnb.yml）：
-#   script: /opt/npc/run-npc.sh
+#   script: /opt/scripts/run-npc.sh
 #   另有可选的 DSH_NPC_PATCH（本仓库的模型表）与 DSH_NPC_ROLE_TABLE（角色反查表）。
 # ============================================================================
 FROM ci
