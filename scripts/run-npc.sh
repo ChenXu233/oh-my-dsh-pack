@@ -36,6 +36,13 @@ export DSH_PERMISSION_MODE="${DSH_PERMISSION_MODE:-danger-full-access}"
 export DSH_APPROVAL_POLICY="${DSH_APPROVAL_POLICY:-never}"
 export DSH_TELEMETRY_DISABLED=1
 
+# DSH_HOME 必须在这里定死一次: plan-boot 缺省用 /data/dsh-home，进度采样器缺省用
+# $HOME/.dsh，两个省缺值不一致时「dsh 跑在 A、采样器盯 B」，进度永远不出现。
+if [ -z "${DSH_HOME:-}" ]; then
+  if [ -d /opt/npc-home/profiles ]; then DSH_HOME=/opt/npc-home; else DSH_HOME="$HOME/.dsh"; fi
+  export DSH_HOME
+fi
+
 ROLE="${CNB_NPC_NAME:-dsh}"
 PROMPT="${CNB_NPC_PROMPT:-}"
 BODY="${CNB_COMMENT_BODY:-${CNB_NPC_TRIGGER_CONTENT:-}}"
@@ -147,7 +154,7 @@ TODO_MD="$(mktemp)"
 TODO_PID=""
 PROGRESS_JS="$SELF_DIR/todo-progress.mjs"
 if [ "${DSH_NPC_TODO:-1}" != "0" ] && command -v node >/dev/null 2>&1 && [ -f "$PROGRESS_JS" ]; then
-  node "$PROGRESS_JS" --sessions "${DSH_HOME:-$HOME/.dsh}/sessions" \
+  node "$PROGRESS_JS" --sessions "$DSH_HOME/sessions" \
     --out "$TODO_MD" --interval "${DSH_NPC_TODO_INTERVAL:-10}" 2>/dev/null &
   TODO_PID=$!
 fi
@@ -157,7 +164,7 @@ stop_progress() {
   kill "$TODO_PID" 2>/dev/null || true
   wait "$TODO_PID" 2>/dev/null || true
   # 稳态采样已经打过进度行了，这里的补采只为刷新文件，不再刷屏
-  node "$PROGRESS_JS" --sessions "${DSH_HOME:-$HOME/.dsh}/sessions" --out "$TODO_MD" --once >/dev/null 2>&1 || true
+  node "$PROGRESS_JS" --sessions "$DSH_HOME/sessions" --out "$TODO_MD" --once >/dev/null 2>&1 || true
   TODO_PID=""
 }
 
