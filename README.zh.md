@@ -36,6 +36,7 @@ sudo docker compose logs dsh | grep 'dsh web:'   # 复制带 token 的登录 URL
 | `chat` | 打开就聊；插件清单待选 | slim |
 | `harness` | 订阅版能力自建：文档 / 表格 / PPT / 联网研究 / 定时任务；插件清单待选 | capable |
 | `ci` | 一次性 headless；profile 预置进 `:ci` 镜像，启动零安装 | ci |
+| `npc` | 给 CNB 的 Issue/PR 评论当入口：跑一次会话，自己把结论发回评论 | npc |
 
 ```bash
 sudo ./scripts/up.sh                 # full

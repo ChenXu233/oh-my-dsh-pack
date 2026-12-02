@@ -18,6 +18,7 @@
 | `harness` | capable | `:latest` | web | web | 待选 | 按需 |
 | `dev` | base | `:slim` | web | web | 0（空白） | 开发实例 |
 | `ci` | base（预置 profile） | `:ci` | headless | headless | 1（烤进镜像） | 一次性 CI 任务 |
+| `npc` | base（预置 profile） | `:npc` | headless | headless（镜像 `ENTRYPOINT` 是 `run-npc.sh`） | 2（agent-teams + exa，烤进镜像） | CNB Issue/PR 触发的 NPC |
 
 - `full` 是默认方向：`DSH_PLAN` 不设时用它。
 - `chat` / `harness` 的清单先留空，选好插件后写进 `plugins.txt` 即可，不用重建镜像。
@@ -27,6 +28,69 @@
   要让多次任务复用已装好的 profile，在环境里设 `CI_DSH_HOME_VOLUME=dsh-ci-home`，compose 会改用具名卷。
 - 环境只有两类：`base`（node + dsh + pnpm + git）和 `capable`（+ Python / LibreOffice / CJK）。
   只有系统依赖不同才需要新镜像；方向不产生镜像。
+- `npc` 是唯一「入口不是 plan-boot」的方向：镜像的 `ENTRYPOINT` 直接是
+  `/opt/scripts/run-npc.sh`，由它拼 prompt、校验补丁、起 plan-boot、再把结论发回评论。
+  详见下一节。
+
+## npc：把 dsh 挂成 CNB NPC
+
+CNB 的 Issue/PR 评论 `@某角色` 会触发一条流水线。两种挂法的差别是**镜像里的 dsh 到底跑不跑**：
+
+| 挂法 | 容器 | 谁跑 agent 循环 |
+|---|---|---|
+| `type: npc:go` + `docker.image` | PID1 是 `sleep`，镜像只当环境 | 平台进程内，改不了 profile / 补丁 |
+| **`docker.image` + `script`** | 镜像 `ENTRYPOINT` 真正执行 | **镜像里的 dsh**，补丁与插件全部生效 |
+
+本方向服务第二条。消费方的 `.cnb.yml` 只写一行：
+
+```yaml
+script: /opt/scripts/run-npc.sh
+```
+
+镜像里已经齐了：headless profile（含 agent-teams）、exa 搜索插件、`cnb` CLI。
+剩下三件事由使用方按需覆盖：
+
+| 环境变量 | 作用 | 默认 |
+|---|---|---|
+| `DSH_NPC_PATCH` | 模型表 / provider 的补丁层（各仓库不同，所以不进镜像） | `/opt/npc/patch.yml` |
+| `DSH_NPC_EXTRA_PATCH` | 外部覆盖层，临时试一条用 | `/opt/npc/extra.patch.yml` |
+| `DSH_NPC_ROLE_TABLE` | 角色名 → 模型 + 档位 + provider 的反查表 | `/opt/npc/npc.env` |
+
+补丁是三层拼的，后面的覆盖前面的（`--patch` 同 id 后者胜）：
+
+```
+plans/npc/patch.yml   方向层：关身份句 / PTC 执行器 / 搜索 provider
+DSH_NPC_PATCH         模型层：provider 与模型表（仓库自己的）
+DSH_NPC_EXTRA_PATCH   覆盖层：不进镜像的临时改动
+```
+
+**没有角色表也能用**：缺 `DSH_NPC_ROLE_TABLE` 时角色名直接当模型 ID，
+所以一个只有模型层的仓库上手成本是「一个 patch 文件 + 一行 script」。
+
+**镜像里有哪些入口位置**，接的时候别猜：
+
+| 路径 | 是什么 |
+|---|---|
+| `/opt/scripts/run-npc.sh` | 入口（也是镜像 `ENTRYPOINT`） |
+| `/opt/scripts/plan-boot.sh` | 由入口调起，负责装插件、叠 patch、exec dsh |
+| `/opt/plans-default/npc/patch.yml` | 方向层补丁（`run-npc.sh` 的查找路径之一） |
+| `/opt/npc/patch.yml` | 模型层补丁的默认位置（放你自己的） |
+| `/opt/npc-home` | `DSH_HOME`：headless profile 已烤好，含 agent-teams 与 exa |
+
+**进度回显**：`scripts/todo-progress.mjs` 读 dsh 会话日志里的 `todo_write` 快照——
+headless 的 `--json` 投影里没有 `todo/write`，只能在日志里捞。运行中打 `[npc] todo n/m`
+进构建日志，结束时拼成清单附在评论末尾。平台那份「执行计划」（`StatusItem.tasks`）
+是内置任务自己上报的，OpenAPI 没有写状态的接口，自建入口补不出来。
+`DSH_NPC_TODO=0` 关掉。
+
+两个必须知道的坑：
+
+1. **模型请求必须走该仓库自己的凭据**。平台模型的委托令牌 `CNB_TOKEN` 在
+   `api.cnb.cool` 上要配合 `compat.supportsDeveloperRole: false`，否则 dsh 在工具集
+   变化那轮追加的 `role: developer` 会被网关判成 `400 code 11128`。
+2. **dsh 的身份句是内容风控的整段签名**：`You are an AI agent powered by DeepSeek Harness.`
+   命中同样 400。`plans/npc/patch.yml` 里已经关掉（`includeHarnessIdentity: false`），
+   你后叠的层别把它打开。
 
 ## 一个方向由什么组成
 

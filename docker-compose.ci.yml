@@ -7,7 +7,9 @@ services:
     image: ${DSH_IMAGE:-docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci}
     build:
       context: .
-      target: ci
+      # npc 方向也走这个编排（同样是一次性 headless），只是档位不同：
+      # up.sh 会把 DSH_TARGET 设成 npc。
+      target: ${DSH_TARGET:-ci}
       args:
         DSH_VERSION: ${DSH_VERSION:-0.2.2-rc.5}
     # profile 已烤进镜像；DSH_HOME 用匿名卷，任务结束 --rm 即丢，
@@ -21,6 +23,14 @@ services:
       - ${CI_WORKSPACE:-.}:/data/workspace
     environment:
       DSH_PLAN: ${DSH_PLAN:-ci}
+      # npc 方向靠这几个变量拿角色与触发正文；没有就是一次空任务
+      CNB_EVENT: ${CNB_EVENT:-}
+      CNB_NPC_NAME: ${CNB_NPC_NAME:-}
+      CNB_NPC_PROMPT: ${CNB_NPC_PROMPT:-}
+      CNB_COMMENT_BODY: ${CNB_COMMENT_BODY:-}
+      CNB_TOKEN: ${CNB_TOKEN:-}
+      DSH_NPC_PATCH: ${DSH_NPC_PATCH:-}
+      DSH_NPC_ROLE_TABLE: ${DSH_NPC_ROLE_TABLE:-}
       DSH_PERMISSION_MODE: ${DSH_PERMISSION_MODE:-danger-full-access}
       DSH_APPROVAL_POLICY: ${DSH_APPROVAL_POLICY:-never}
       # 模型 key 由调用方注入，不写死在镜像/仓库

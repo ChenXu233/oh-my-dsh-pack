@@ -11,14 +11,14 @@
 | `.cnb.yml` | CNB 流水线: push 只验证; tag 才构建+推镜像+部署 | 改 CI 或部署方式 |
 | `deploy/ci/deploy.sh` + `deploy/ci/remote-deploy.sh` | 部署: runner 侧(备 key + scp) / 服务器侧(更新 checkout + compose) | 改部署步骤 |
 | `deploy/install.sh` | 服务器端手工一键部署/更新 | 手工上线 |
-| [docs/PLANS.md](docs/PLANS.md) | **方向矩阵**: full/chat/harness/dev、加方向、切方向 | 改方向 / 加方向 |
+| [docs/PLANS.md](docs/PLANS.md) | **方向矩阵**: full/chat/harness/dev/ci/npc、加方向、切方向、把 dsh 挂成 CNB NPC | 改方向 / 加方向 |
 | `plans/<方向>/plan.env` + `plugins.txt` + `patch.yml` | 方向 = 数据: 环境要求、profile、入口、插件清单、计划级 patch | 改预装插件 / 默认配置 |
 | `bootstrap-dev/20-link-plugins.sh` | 开发实例: 遍历 `/opt/dev-plugins/<插件>/` 逐个 `link:`(仅零运行时依赖的包) | 开发插件 |
 | `docker-compose.yml` | 生产实例: 端口/卷/内存/健康检查 + 挂载 plans | 改生产编排 |
 | `docker-compose.dev.yml` | 开发实例: 独立 project/卷/端口 + 挂源码 | 改开发编排 |
 | `scripts/up.sh` | 选方向启动 / 起开发实例 | 启动 |
 | `scripts/sync-plugin.ps1` | 本地 build → scp → 重启开发实例 | 每轮迭代 |
-| `Dockerfile` | node24 + dsh + pnpm; 三档(`slim`/`capable`/`ci`), 改它必须重建镜像 | 改运行环境 / 加系统依赖 |
+| `Dockerfile` | node24 + dsh + pnpm; 四档(`slim`/`capable`/`ci`/`npc`), 改它必须重建镜像 | 改运行环境 / 加系统依赖 |
 | `docker-compose.ci.yml` | CI 一次性编排: headless, 无 TTY, 当前 checkout 挂 /data/workspace | 改 CI 运行方式 |
 | `Dockerfile.cache` + `.cnb/web_trigger.yml` | `docker:cache` 缓存底座 + 「构建 CI 制品包」按钮 | 改 CI 制品构建 |
 
@@ -39,10 +39,10 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 | 动作 | 发生什么 | 是否动生产 |
 |---|---|---|
 | 推分支 `git push origin main` | 同步 GitHub 镜像 + 构建 capable/ci 验证 | ❌ 不动 |
-| 推 tag `git push origin v0.2.0` | 构建三档 → 推 `:latest`/`:slim`/`:ci` + 版本 tag → SSH 部署 | ✅ 动 |
+| 推 tag `git push origin v0.2.0` | 构建四档 → 推 `:latest`/`:slim`/`:ci`/`:npc` + 版本 tag → SSH 部署 | ✅ 动 |
 
 - push 阶段只构建 capable + ci: `slim` 就是 base 加空行, capable 能过则 slim 必过; ci 是预置 profile 档，单独验。
-- 推 tag 额外推 `:ci` / `:<tag>-ci` 制品包；也可在 main 分支详情页点「构建 CI 制品包」只推 `:ci`（不动生产）。
+- 推 tag 额外推 `:ci` / `:npc` / `:<tag>-ci` / `:<tag>-npc` 制品包；也可在 main 分支详情页点「构建 CI 制品包」只推 `:ci`（不动生产）。
 - `.cnb.yml` 里 `main: push:` 只允许 build + sync; 绝不能引用 `dsh-deploy.yml`。
 - 部署流程: runner 跑 `deploy/ci/deploy.sh` → scp 部署文件 → ssh 执行 `remote-deploy.sh`
   (git fetch/checkout → `compose pull` → `up -d --force-recreate --wait`, 起不来自动回滚)。
