@@ -39,6 +39,9 @@ case "${PLAN_ENV:-capable}" in
   capable) IMAGE_TAG=latest; BUILD_TARGET=capable ;;
   base)    IMAGE_TAG=slim;   BUILD_TARGET=slim ;;
   ci)      IMAGE_TAG=ci;     BUILD_TARGET=ci ;;
+  # npc 方向平时由 CNB 的 @ 触发，不由人手敲：这里的映射只为了 `up.sh --build npc`
+  # 能构建对应档位、以及手工排障时用到对的镜像（:slim 里没有 cnb CLI）。
+  npc)     IMAGE_TAG=npc;    BUILD_TARGET=npc ;;
   *)
     echo "plans/$PLAN/plan.env 的 PLAN_ENV 非法: ${PLAN_ENV}"
     exit 1
@@ -71,6 +74,13 @@ set_env DSH_IMAGE "$IMAGE"
 export DSH_PLAN="$PLAN"
 export DSH_IMAGE="$IMAGE"
 export DSH_TARGET="$BUILD_TARGET"
+
+# npc 方向平时由 CNB 的 @ 触发，不是人手敲。手工跑等于在没有 CNB_NPC_* 变量的
+# 环境下起一次任务：没有角色名、没有触发正文，只可能用来排「镜像起不起得来」。
+if [ "$PLAN" = "npc" ] && [ -z "${CNB_EVENT:-}" ]; then
+  echo "[plan] 提示: npc 方向是给 CNB 的 Issue/PR 触发用的，手工起只会跑一次空任务。"
+  echo "[plan]       真要手工试，至少给 CNB_NPC_NAME / CNB_NPC_PROMPT / CNB_COMMENT_BODY。"
+fi
 
 if [ "${PLAN_ENTRY:-web}" = "headless" ]; then
   COMPOSE_FILE="${CI_COMPOSE_FILE:-docker-compose.ci.yml}"
