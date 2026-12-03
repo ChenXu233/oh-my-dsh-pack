@@ -78,9 +78,14 @@ USER root
 # 构建期用 base 已装好的 pnpm 预置 profile; 保留 pnpm 供用户后续 dsh plugin add。
 # 只清理全局 npm 包树里的开发和 sourcemap 文件: ci 运行时只用转译后的 js/cjs,
 # 不碰插件目录、dsh 配置和 PATH 上的 pnpm, 也不改变 slim/capable。
+# 必须把装好的 profile 落进 /opt/ci-profile: dsh 把它写在 $DSH_HOME/profiles/<name>,
+# 少了 cp 这一句 /opt/ci-profile 就是个空目录 —— plan-boot 第 2 步「从预置镜像还原」
+# 永远不触发(:ci 每次冷启都要自己装 agent-teams), npc 档的
+# cp -a /opt/ci-profile/headless 更是直接失败(PR #23 合入后 main 就是这条红的)。
 RUN mkdir -p /opt/ci-home /opt/ci-profile \
  && DSH_HOME=/opt/ci-home dsh --profile headless --dump-config >/dev/null \
  && DSH_HOME=/opt/ci-home dsh plugin --profile headless add "@chenxu233/dsh-agent-teams@0.2.6" \
+ && cp -a /opt/ci-home/profiles/headless /opt/ci-profile/headless \
  && find "$(npm root -g)" -type f \
       \( -name '*.map' \
          -o \( -name '*.ts' -o -name '*.cts' -o -name '*.mts' -o -name '*.tsx' \) ! -name '*.d.ts' \
@@ -108,8 +113,12 @@ USER node
 # 用法（消费方的 .cnb.yml）：
 #   script: /opt/scripts/run-npc.sh
 #   另有可选的 DSH_NPC_PATCH（本仓库的模型表）与 DSH_NPC_ROLE_TABLE（角色反查表）。
+#
+# 必须带 AS npc: 少了别名, 流水线的 `--target npc` 会直接报
+#   target stage [npc] could not be found
+# PR #23 合入后 main 第一条红就是这个 —— .cnb.yml 里四处 --target npc 全靠这个名字。
 # ============================================================================
-FROM ci
+FROM ci AS npc
 USER root
 
 RUN apt-get update \
