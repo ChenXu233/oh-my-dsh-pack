@@ -178,6 +178,7 @@ docker compose -f docker-compose.dev.yml down -v           # 重置（连卷清�
 | 插件装了但没挂载（设置页不出现） | 该包 `cordis.patch.yml` 为空，`add` 只装包；mesh 0.3.4+ 已自带 insert，别再手插 | 在 `plans/<方向>/patch.yml` 加 `- insert: - id: <id>`；`dsh --dump-config` 里搜得到才算挂上 |
 | 启动日志有 `warning: N entries did not activate` | 插件声明兼容但运行时不兼容（例：agent-teams 读 `ctx.root`，cordis 4.2 起拿不到） | 按插件名去清单里找、暂时移出；等作者发兼容版本。声明兼容 ≠ 运行兼容 |
 | 重建镜像后插件集体被拒 | 镜像里的 dsh 版本漂了（以前用 `next`） | 版本现在钉死在 `Dockerfile` / compose / `.cnb.yml`（生产 0.3.0-rc.1，ci/npc 0.2.2-rc.5）；看 `[plan] dsh <版本>` 日志确认 |
+| 部署阶段报"新容器未能在 Ns 内就绪"并回滚 | 首启要按 `plugins.txt` 逐个 pnpm add，清单大改后可能要 5~8 分钟 | 默认已放宽到 600s；仍不够就手动补一次 `HEALTH_TIMEOUT=900 sh deploy/ci/remote-deploy.sh` |
 | `dsh plugin` 报 pnpm 缺失 | 镜像没装 pnpm | Dockerfile 里 `npm install -g pnpm@11` |
 | dev 实例第一次 link 失败 | profile 还没落地 | 脚本已先 `--dump-config`；看 `[dev]` 日志 |
 | 旧版本 tag 越堆越多 | 平台清理策略没开 | 仓库「设置 → 制品 → Docker 标签清理策略」，见 4.1 节 |

@@ -20,7 +20,10 @@ DSH_IMAGE="${DSH_IMAGE:-docker.cnb.cool/chenxu233/oh-my-dsh-pack}"
 DSH_IMAGE_TAG="${DSH_IMAGE_TAG:-latest}"
 DSH_DEPLOY_REF="${DSH_DEPLOY_REF:-}"
 DSH_PLAN="${DSH_PLAN:-full}"
-HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
+# 首启要把 plugins.txt 里的插件逐个 pnpm add（17 个包在服务器网络下 5~8 分钟），
+# 180s 会在正常安装途中就判超时并把新镜像回滚掉 —— v0.2.6 上线时连炸两次。
+# 600s 覆盖"清单大改后的首启"；日常重启只需要几十秒，等不到这么久。
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-600}"
 
 [ -f docker-compose.yml ] || die "当前目录缺少 docker-compose.yml（应由流水线同步过来）"
 command -v docker >/dev/null 2>&1 || die "服务器上找不到 docker"
