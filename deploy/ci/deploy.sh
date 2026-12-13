@@ -29,10 +29,15 @@ cd "$(dirname "$0")/../.."
 
 TAG="${CNB_BRANCH:-latest}"
 IMAGE_REPO="${IMAGE_REPO:-docker.cnb.cool/chenxu233/oh-my-dsh-pack}"
-REMOTE_DIR="${REMOTE_DIR:-$HOME/harness-deploy}"
 SSH_PORT="${DEPLOY_SSH_PORT:-22}"
-# 登录用户: 新 key 如果直接挂在 root 的 authorized_keys, 就传 DEPLOY_SSH_USER=root
-SSH_USER="${DEPLOY_SSH_USER:-root}"
+# 登录用户: 默认 ubuntu —— 服务器上 ~/harness-deploy 的属主就是它, 部署 key 也挂在
+# 它的 authorized_keys 里。注意 $HOME 是【runner】的家目录(/root), 不是服务器的,
+# 所以 REMOTE_DIR 不能拿 $HOME 拼, 否则会写成 /root/harness-deploy 然后 ssh 失败。
+# key 挂在 root 下时显式传 DEPLOY_SSH_USER=root。
+SSH_USER="${DEPLOY_SSH_USER:-ubuntu}"
+# 记住调用方有没有显式指定 REMOTE_DIR: 下面换用户时只在没指定时才跟着换目录
+REMOTE_DIR_GIVEN="${REMOTE_DIR:-}"
+REMOTE_DIR="${REMOTE_DIR:-/home/$SSH_USER/harness-deploy}"
 # 部署实际的栈目录属主。新 key 挂在 root 下而 ~/harness-deploy 是 ubuntu 的时候,
 # 传 DEPLOY_STACK_USER=ubuntu: 登录后切过去再跑, 免得 checkout 归属被改成 root。
 STACK_USER="${DEPLOY_STACK_USER:-}"
@@ -67,6 +72,32 @@ fi
 
 SSH_OPTS="-i $KEY_FILE -p $SSH_PORT -o UserKnownHostsFile=$KH_FILE -o ConnectTimeout=15 -o ServerAliveInterval=15 -o BatchMode=yes -o IdentitiesOnly=yes $STRICT"
 SCP_OPTS="-i $KEY_FILE -P $SSH_PORT -o UserKnownHostsFile=$KH_FILE -o ConnectTimeout=15 -o BatchMode=yes -o IdentitiesOnly=yes $STRICT"
+
+# 先探一次连通性: 认证失败时后面的 mkdir/scp 只会丢一句 "Permission denied",
+# 而 v0.2.8 那次失败就是 root 下没有 key —— 把原因和做法直接打出来。
+# 顺带自愈: 密钥仓库里若还写着 DEPLOY_SSH_USER=root, 这里会自动退到 ubuntu。
+probe() { ssh $SSH_OPTS "$1@$DEPLOY_HOST" true 2>/tmp/dsh-ssh-preflight.err; }
+log "检查到 $TARGET 的 SSH 连通性"
+if ! probe "$SSH_USER"; then
+  if [ "$SSH_USER" != "ubuntu" ] && probe ubuntu; then
+    log "WARN: 以 $SSH_USER 登录失败, 改用 ubuntu(栈目录属主); 建议把密钥仓库的 DEPLOY_SSH_USER 改成 ubuntu"
+    SSH_USER=ubuntu
+    TARGET="$SSH_USER@$DEPLOY_HOST"
+    [ -n "$REMOTE_DIR_GIVEN" ] || REMOTE_DIR="/home/$SSH_USER/harness-deploy"
+  else
+    printf '!! 无法以 %s 登录 %s\n' "$SSH_USER" "$DEPLOY_HOST" >&2
+    sed 's/^/   /' /tmp/dsh-ssh-preflight.err >&2
+    cat >&2 <<'HINT'
+   常见原因:
+     1) key 挂在别的用户下 —— 本仓库服务器默认 ubuntu; root 的 authorized_keys 是空的。
+        要换用户就传 DEPLOY_SSH_USER=<用户名>(密钥仓库 dsh-deploy.yml)。
+     2) 该 key 在 authorized_keys 里还带 command="..." 强制项 —— 新方案要用 mkdir/scp,
+        必须去掉那个前缀, 只留 restrict。
+     3) 私钥与服务器上的公钥不配对。
+HINT
+    exit 1
+  fi
+fi
 
 log "同步部署文件到 $TARGET:$REMOTE_DIR"
 ssh $SSH_OPTS "$TARGET" "mkdir -p '$REMOTE_DIR'"

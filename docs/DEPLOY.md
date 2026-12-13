@@ -131,6 +131,13 @@ allow_events:
 `~/bin/dsh-deploy.sh` 上，那也正是两份副本不同步的根源）。现在 key 必须有 shell，
 因为流水线要 `mkdir` / `scp` / `sh`。代价与对策：
 
+- **登录用户默认 `ubuntu`**（服务器上 `~/harness-deploy` 的属主）。key 挂在 root 下时
+  在密钥仓库设 `DEPLOY_SSH_USER=root`；脚本会先探连通性，root 登录失败时自动退到
+  `ubuntu` 并打一条 WARN。
+- 远端目录默认 `/home/<用户>/harness-deploy`，可用 `REMOTE_DIR` 覆盖。
+- 上线大改清单后首启要装插件，`remote-deploy.sh` 的 `HEALTH_TIMEOUT` 默认 600s；
+  超时会判定失败并回滚到上一版镜像。
+
 - 强烈建议 `restrict` 之外再加 `from="<CNB 出口 IP>"`，或专用一把只能登录该机器的 key；
 - `deploy/ci/remote-deploy.sh` 里是 `docker compose`（多数机器上需要 sudo），
   等价 root 级能力。**任何合进 main 的改动，下一次 tag 部署就会在服务器上执行**，
