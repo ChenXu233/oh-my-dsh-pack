@@ -30,7 +30,7 @@ dsh-image-gen@0.12.7
 dsh-pet@0.4.14
 dsh-reasoning-tiers@0.3.0
 dsh-whale-widget@0.4.2
-dsh-workspace-mesh@0.4.0
+dsh-workspace-mesh@0.4.1
 dshmarket@1.88.1
 
 # ---------------------------------------------------------------------------
