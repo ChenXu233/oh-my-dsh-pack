@@ -146,6 +146,10 @@ GitHub 是流水线用 `tencentcom/git-sync` 推过去的镜像, 手工往 GitHu
 
 ## 7. 机制备忘(改之前先懂)
 
+- **dsh 版本钉在四处**: `Dockerfile` 的 `ARG DSH_VERSION` 默认值、`docker-compose*.yml` 的
+  `DSH_VERSION` 默认值、`.cnb.yml` 的 `--build-arg`。**不要写 `next`**(它会漂到新版本)。
+  生产两档(capable/slim)是 0.3.0-rc.1; ci/npc 两档停在 0.2.2-rc.5, 因为镜像构建期烤进去的
+  agent-teams 读 `ctx.root`, cordis 4.2 起激活失败。详见 `docs/PLANS.md`「DSH 版本」。
 - **方向目录是挂载的**: 改 `plans/**` 后要 `up -d --force-recreate`(或 `restart dsh`),
   镜像不变时 compose 不会自己重启。
 - **没有挂载也能起来**: `plan-boot.sh` 找方向目录的顺序是「`DSH_PLANS_DIR` → `/opt/plans` →

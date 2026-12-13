@@ -174,8 +174,10 @@ docker compose -f docker-compose.dev.yml down -v           # 重置（连卷清�
 | tag 流水线在 Prepare 阶段红，报 `does not conform to allow_events` | 密钥仓库没放行 `tag_push`（或 `allow_branches` 没放行 `v*`） | 在密钥仓库 Web 编辑补上 |
 | 改了清单没生效 | 容器没重启 | `sudo docker compose up -d --force-recreate` |
 | 所有插件安装失败，pnpm 报 `ERR_PNPM_INVALID_DEPENDENCY_NAME` | 清单用了 `name version`（空格） | 改成 `name@version`，清掉 profile 里的坏 key 后重启 |
-| 插件装上不生效 | `engines.dsh` 不兼容 / 未 reconcile | 插件页看错误，或加版本豁免 |
-| 插件装了但没挂载（设置页不出现） | 该包 `cordis.patch.yml` 为空（如 mesh），`add` 只装包 | 在 `plans/<方向>/patch.yml` 加 `- insert: - id: <id>`；`dsh --dump-config` 里搜得到才算挂上 |
+| 插件没装上 / 装上不生效 | dsh 0.3.0 起对 `engines.dsh` 或 `@deepseek-ai/dsh*` peer 不兼容的包直接拒绝并回滚；也可能只是没 reconcile | 先看日志里的 `[plan] WARN` 和 `incompatible-version`；换兼容版本或从清单移除。`dsh plugin allow-version` 只是风险接受，不是修复 |
+| 插件装了但没挂载（设置页不出现） | 该包 `cordis.patch.yml` 为空，`add` 只装包；mesh 0.3.4+ 已自带 insert，别再手插 | 在 `plans/<方向>/patch.yml` 加 `- insert: - id: <id>`；`dsh --dump-config` 里搜得到才算挂上 |
+| 启动日志有 `warning: N entries did not activate` | 插件声明兼容但运行时不兼容（例：agent-teams 读 `ctx.root`，cordis 4.2 起拿不到） | 按插件名去清单里找、暂时移出；等作者发兼容版本。声明兼容 ≠ 运行兼容 |
+| 重建镜像后插件集体被拒 | 镜像里的 dsh 版本漂了（以前用 `next`） | 版本现在钉死在 `Dockerfile` / compose / `.cnb.yml`（生产 0.3.0-rc.1，ci/npc 0.2.2-rc.5）；看 `[plan] dsh <版本>` 日志确认 |
 | `dsh plugin` 报 pnpm 缺失 | 镜像没装 pnpm | Dockerfile 里 `npm install -g pnpm@11` |
 | dev 实例第一次 link 失败 | profile 还没落地 | 脚本已先 `--dump-config`；看 `[dev]` 日志 |
 | 旧版本 tag 越堆越多 | 平台清理策略没开 | 仓库「设置 → 制品 → Docker 标签清理策略」，见 4.1 节 |

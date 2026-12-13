@@ -1,24 +1,50 @@
-@changfenhuang/dsh-genui@0.17.0
-@chenxu233/dsh-agent-teams@0.2.6
-@copylee/dsh-computer-use@0.8.7
-@hytime/dsh-thinking-effort@0.4.2
+# full 方向预装插件 —— 对应 dsh 0.3.0-rc.1
+# ---------------------------------------------------------------------------
+# 每行一个 spec: npm 包写 name@version(不要写成 name version, 会生成非法包名),
+# git 写 github:owner/repo#sha, 本地源码写 link:/abs/path。'#' 开头是注释。
+#
+# 加/换插件前先看它的 engines.dsh 或 @deepseek-ai/dsh* peer 范围:
+# dsh 0.3.0 起 `dsh plugin add` 对不兼容的包直接拒绝并回滚, 那一行只剩一条
+# [plan] WARN, 插件不会装上。判定用 semver 且 prerelease 参与匹配, 所以 `<0.3.0`
+# 会放过 0.3.0-rc.1, `<0.3.0-0` 不会。
+#
+# 声明兼容 != 运行兼容: 换版本后要在测试实例上真启动一次, 看日志里有没有
+# `warning: N entries did not activate`。
+#
+# 兼容矩阵、暂时拿掉的包、以及 ci/npc 为什么还停在 0.2.2-rc.5, 见 docs/PLANS.md
+# 的「DSH 版本」一节。
+# ---------------------------------------------------------------------------
+@copylee/dsh-computer-use@1.2.5
+@hytime/dsh-thinking-effort@0.4.3
 @linxin666/dsh-client-ui-git-graph@0.4.14
-@linxin666/dsh-client-ui-skill-explorer@0.4.21
-@linxin666/dsh-client-ui-task-board@0.4.21
-@michengai/dsh-archive-manager@1.5.0
-@michengai/dsh-btw@1.4.3
+@linxin666/dsh-client-ui-skill-explorer@0.4.25
+@linxin666/dsh-client-ui-task-board@0.4.25
+@michengai/dsh-btw@1.4.6
 @tonydua/dsh-web-search-exa@0.2.3
 @yunmiao/studymate@2.1.0
-dsh-better-sidebar@0.33.0
-dsh-config-manager@0.12.0
-dsh-context@0.88.0
+# 0.33.0 在 0.3.0 上加载失败(dsh-session 的 ./surface 子路径已移除); 暂无稳定版, 先用 alpha
+dsh-better-sidebar@0.34.0-alpha.4
+dsh-context@0.94.0
 dsh-gemini-tool-schema@0.4.0
-dsh-image-gen@0.12.3
-dsh-mcp-connector@0.2.123
-dsh-notify-me@1.28.3
-dsh-pet@0.4.9
+dsh-image-gen@0.12.7
+dsh-pet@0.4.14
 dsh-reasoning-tiers@0.3.0
-dsh-rewind-plugin@0.25.0
 dsh-whale-widget@0.4.2
 dsh-workspace-mesh@0.3.5
-dshmarket@1.85.0
+dshmarket@1.88.1
+
+# ---------------------------------------------------------------------------
+# 暂缓安装: 截至 2026-12-12, 这些包在 dsh 0.3.0 上装不上或激活不了。
+# 补上兼容版本后把对应行取消注释即可; 恢复前先在测试实例上真启动一次。
+#
+# [声明不兼容] 装的时候就被 dsh plugin add 拒绝:
+#   @changfenhuang/dsh-genui@0.18.0        engines.dsh 上界卡在 0.2.3 线
+#   @michengai/dsh-archive-manager@1.7.0   engines.dsh 是 >=0.2.2-rc.1 <0.3.0-0
+#   dsh-config-manager@0.13.0              全部 peer 都是 <0.3.0-0(整机迁移暂时走桌面端导出)
+#   dsh-mcp-connector@0.2.126              peer dsh-mcp-client <0.3.0-0
+#   dsh-notify-me@1.28.10                  peer dsh-client-locale <0.3.0-0
+#   dsh-rewind-plugin@0.28.0-alpha.1       0.26.0 不兼容, 只有 alpha 过检查, 暂不引入
+#
+# [运行不兼容] 声明放行, 但激活时报 ctx.root(cordis 4.2 把它改成 symbol 键):
+#   @chenxu233/dsh-agent-teams@0.2.6       0.3.0 适配在作者本地进行中, 发版后加回
+# ---------------------------------------------------------------------------

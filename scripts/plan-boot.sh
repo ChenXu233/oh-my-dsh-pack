@@ -66,6 +66,8 @@ PROFILE="${PLAN_PROFILE:-web}"
 ENTRY="${PLAN_ENTRY:-web}"
 
 echo "[plan] >>> plan=$PLAN profile=$PROFILE entry=$ENTRY  ${PLAN_TITLE:-}"
+# 版本是排错的第一条线索: 插件被拒装时先看这里对不对(生产档 0.3.0, ci/npc 0.2.2)
+echo "[plan] dsh $(dsh --version 2>/dev/null || echo unknown)"
 
 # 可选: 先清空该 profile 再按当前方向重建(会丢会话历史)
 #   DSH_PLAN_RESET=1 docker compose run --rm dsh
@@ -145,6 +147,11 @@ if [ -f "$DIR/plugins.txt" ] && [ -d "$PROFILE_DIR" ]; then
     fi
 
     echo "[plan] 本次新增/变更 $NEW_COUNT 个, 跳过未变 $SKIP_COUNT 个"
+
+    if [ "$INSTALL_FAILED" -eq 1 ]; then
+      echo "[plan] WARN: 有插件没装上。dsh 0.3.0 起会拒绝 engines.dsh / peer 范围不兼容的包"
+      echo "[plan]       并回滚(日志里的 incompatible-version), 换插件版本或暂时从 plugins.txt 移除"
+    fi
 
     # 有失败就不留指纹, 下次启动只重试失败/新增的
     if [ "$INSTALL_FAILED" -eq 0 ]; then

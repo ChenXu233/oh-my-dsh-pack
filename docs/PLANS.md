@@ -13,12 +13,12 @@
 
 | 方向 | 环境 | 镜像 tag | profile | 入口 | 预装 | 实例 |
 |---|---|---|---|---|---|---|
-| `full` | capable | `:latest` | web | web | 24（作者口味） | 生产（默认） |
+| `full` | capable | `:latest` | web | web | 17（作者口味） | 生产（默认） |
 | `chat` | base | `:slim` | web | web | 待选 | 按需 |
 | `harness` | capable | `:latest` | web | web | 待选 | 按需 |
 | `dev` | base | `:slim` | web | web | 0（空白） | 开发实例 |
-| `ci` | base（预置 profile） | `:ci` | headless | headless | 1（烤进镜像） | 一次性 CI 任务 |
-| `npc` | base（预置 profile） | `:npc` | headless | headless（镜像 `ENTRYPOINT` 是 `run-npc.sh`） | 2（agent-teams + exa，烤进镜像） | CNB Issue/PR 触发的 NPC |
+| `ci` | base（预置 profile，dsh 0.2.2-rc.5） | `:ci` | headless | headless | 1（烤进镜像） | 一次性 CI 任务 |
+| `npc` | base（预置 profile，dsh 0.2.2-rc.5） | `:npc` | headless | headless（镜像 `ENTRYPOINT` 是 `run-npc.sh`） | 2（agent-teams + exa，烤进镜像） | CNB Issue/PR 触发的 NPC |
 
 - `full` 是默认方向：`DSH_PLAN` 不设时用它。
 - `chat` / `harness` 的清单先留空，选好插件后写进 `plugins.txt` 即可，不用重建镜像。
@@ -183,22 +183,33 @@ tgz 一次改动要重打一次，但换来的是依赖真的被装上、和发�
   所以 `plans/full/config/mesh-config.json` 必须预置 `{"peers": []}`（首启落地，之后归插件维护）。
 - **配置来源**：`publicUrl` / `hub` / `peers` 只认 `mesh-config.json`，写进 `patch.yml` 会被 schema 丢掉。
 
-### 为什么钉在 0.2.2-rc.5 而不是 0.2.3-alpha
+### DSH 版本
 
-0.2.3-alpha 是 alpha 通道（npm `dist-tags` 里 `latest` 仍是 `0.2.2-rc.5`），
-上了它有实测的坑：
+| 档位 | dsh | 谁用 |
+|---|---|---|
+| `capable` / `slim`（`:latest` / `:slim`） | **0.3.0-rc.1** | `full` / `harness` / `chat` / `dev` |
+| `ci` / `npc`（`:ci` / `:npc`） | 0.2.2-rc.5 | `ci` / `npc` 方向 |
 
-- `@chenxu233/dsh-agent-teams@0.2.6` 在 0.2.3-alpha.2 上激活失败：cordis 升到 4.2
-  （`root` 从普通属性改成 symbol 键），它读 `ctx.root` 的那行抛
-  `Error: cannot get property "root" without inject`。`full` 少一组 `agent_teams_*`
-  工具，`ci` 镜像预装的唯一插件就是它，headless 那组工具也一起没了。
-  在 0.2.2-rc.5 上实测正常激活。
-- `@linxin666/dsh-client-ui-skill-explorer` / `dsh-client-ui-task-board` 的 0.4.22
-  声明 `@deepseek-ai/dsh: >=0.2.3-alpha.2`，在 0.2.2 上会被 `dsh plugin add` 按
-  peer 版本拦下（要 `allow-version --accept-risk` 才装）。所以清单钉在 0.4.21。
+版本钉在四处，改版本要一起改：`Dockerfile` 的 `ARG DSH_VERSION` 默认值、
+`docker-compose.yml` / `docker-compose.dev.yml` 的 `DSH_VERSION` 默认值、`.cnb.yml` 的
+`--build-arg`（生产两档与 ci/npc 分开写）。**不要写 `next`**：npm 的 `next` 从 2026-12-12
+起指向 0.3.0-rc.1，重建镜像就会被动升级。
 
-回切 0.2.3-alpha 时要做两件事：把 `plans/full/plugins.txt` 这两个包抬到 0.4.22，
-然后确认 agent-teams 是否已修（修好后 Dockerfile ci 阶段的版本跟着抬）。
+底座 `node:24.24.0-bookworm-slim`：0.3.0 的 `engines.node` 是 `^24.22.3 || >=26.13.1`
+（0.2.2 只要 `>=24.9.0`），浮动 tag 会悄悄跨过 24.22.3 这条线。
+
+**ci / npc 为什么不跟**：这两档在镜像构建期就把 `@chenxu233/dsh-agent-teams@0.2.6`
+烤进 headless profile，而它读 `ctx.root`——cordis 4.2（dsh 0.2.3 起）把 `root` 改成
+symbol 键，激活时抛 `Error: cannot get property "root" without inject`。headless 里它
+是唯一加工具（15 个 `agent_teams_*`）的插件，拿掉等于 ci/npc 没内容可跑。等它发兼容
+版本后，把 `.cnb.yml` 里 ci/npc 两处的 `--build-arg DSH_VERSION=` 改回 0.3.0 即可。
+
+**0.3.0 的插件口径**：判定看插件自己的 `engines.dsh`，没有才看 `@deepseek-ai/dsh*` peer；
+semver 且 prerelease 参与匹配，所以 `<0.3.0` 会放过 0.3.0-rc.1，`<0.3.0-0` 不会。
+`dsh plugin add` 对不兼容的包**直接拒绝并回滚**，plan-boot 只留一条 `[plan] WARN`。
+`plans/full/plugins.txt` 现在 17 个包，尾部列着 7 个暂缓的（6 个声明不兼容 +
+agent-teams 运行不兼容）。声明兼容 != 运行兼容，换完版本要真启动一次，看日志里有没有
+`warning: N entries did not activate`。
 
 ## CI 用法（ci 方向）
 

@@ -11,6 +11,8 @@ services:
       # up.sh 会把 DSH_TARGET 设成 npc。
       target: ${DSH_TARGET:-ci}
       args:
+        # ci / npc 停在 0.2.2-rc.5: 镜像构建期烤进去的 agent-teams 在 cordis 4.2
+        # (dsh 0.2.3+) 上激活失败。生产档(capable/slim)已经到 0.3.0-rc.1。
         DSH_VERSION: ${DSH_VERSION:-0.2.2-rc.5}
     # profile 已烤进镜像；DSH_HOME 用匿名卷，任务结束 --rm 即丢，
     # 下次冷启从 /opt/ci-profile 还原，不跨任务残留状态。

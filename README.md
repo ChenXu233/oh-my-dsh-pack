@@ -55,7 +55,7 @@ Details in [docs/PLANS.md](docs/PLANS.md).
 
 | Path | Purpose |
 |---|---|
-| `Dockerfile` | node:24.22-slim + global dsh, non-root, capped heap; two env targets (`slim` / `capable`) |
+| `Dockerfile` | node:24.24.0-slim + global dsh 0.3.0-rc.1 (pinned), non-root, capped heap; targets `slim` / `capable` / `ci` / `npc` |
 | `scripts/bake-plans.sh` | Build-time copy of `plans/` into `/opt/plans-default`, so environments without a mount (e.g. cloud IDE) still boot |
 | `entrypoint.sh` | run bootstrap hooks → hand off to `scripts/plan-boot.sh` |
 | `plans/<direction>/` | **edit me**: direction (`plan.env`) + plugin list (`plugins.txt`) + plan patch (`patch.yml`); mounted, not baked |
