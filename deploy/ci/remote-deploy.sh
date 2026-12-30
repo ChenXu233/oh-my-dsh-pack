@@ -22,8 +22,10 @@ DSH_DEPLOY_REF="${DSH_DEPLOY_REF:-}"
 DSH_PLAN="${DSH_PLAN:-full}"
 # 首启要把 plugins.txt 里的插件逐个 pnpm add（17 个包在服务器网络下 5~8 分钟），
 # 180s 会在正常安装途中就判超时并把新镜像回滚掉 —— v0.2.6 上线时连炸两次。
-# 600s 覆盖"清单大改后的首启"；日常重启只需要几十秒，等不到这么久。
-HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-600}"
+# 注意 --wait 在容器被判 unhealthy 时立即失败, 不会等满这个超时; 真正的容错
+# 是 compose healthcheck 的 start_period+retries(≈13 分钟), 这里的 900s 只是
+# 兜底上限, 必须大于 healthcheck 的容错窗口。
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-900}"
 
 [ -f docker-compose.yml ] || die "当前目录缺少 docker-compose.yml（应由流水线同步过来）"
 command -v docker >/dev/null 2>&1 || die "服务器上找不到 docker"
@@ -75,6 +77,7 @@ PREV_IMAGE="$(docker inspect --format '{{.Config.Image}}' harness-dsh 2>/dev/nul
 
 rollback() {
   [ -n "${PREV_IMAGE:-}" ] || { log "没有可回滚的上一版镜像, 保持现状"; return 0; }
+  log "注意: 若新版 dsh 已完成存储迁移(0.4.0 起 v3), 旧镜像可能读不了数据, 回滚前确认 backups/ 里部署前的卷快照还在"
   log "回滚到 $PREV_IMAGE"
   DSH_IMAGE="$PREV_IMAGE" docker compose up -d --remove-orphans --force-recreate || true
   set_env DSH_IMAGE "$PREV_IMAGE"
@@ -91,6 +94,21 @@ if ! docker compose pull; then
    2) 该 tag 的镜像不存在: 确认流水线「构建并推送镜像」这一步成功
 HINT
   exit 1
+fi
+
+# ---- 3.5 备份数据卷: dsh 0.4.0 起 workspace/schedule 存储升 v3, 旧版读不了
+# 升级后的数据, 回滚必须连数据一起回。备份失败不阻断部署, 只 WARN。
+# 先停旧容器再 tar: 运行中热备份 SQLite 可能截到写一半的页, 回滚时打不开。
+docker compose stop dsh >/dev/null 2>&1 || true
+DSH_HOME_VOL="$(docker inspect --format '{{ range .Mounts }}{{ if eq .Destination "/data/dsh-home" }}{{ .Name }}{{ end }}{{ end }}' harness-dsh 2>/dev/null || true)"
+if [ -n "$DSH_HOME_VOL" ]; then
+  mkdir -p "$PWD/backups"
+  log "备份数据卷 $DSH_HOME_VOL -> backups/"
+  docker run --rm -v "$DSH_HOME_VOL":/src:ro -v "$PWD/backups":/backup alpine \
+    sh -c 'tar czf "/backup/dsh-home-$(date +%F-%H%M%S).tgz" -C /src .' \
+    || log "WARN 数据卷备份失败, 继续部署(回滚时数据不可还原, 自行评估风险)"
+else
+  log "WARN 找不到现有 dsh-home 卷(首次部署?), 跳过备份"
 fi
 
 # ---- 4. 重建容器 ----

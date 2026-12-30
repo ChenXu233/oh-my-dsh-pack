@@ -42,8 +42,12 @@ services:
       test: ["CMD", "sh", "-c", "node -e \"fetch('http://'+require('os').networkInterfaces().eth0.find(i=>i.family==='IPv4').address+':3080/').then(r=>process.exit(r.status<500?0:1)).catch(()=>process.exit(1))\""]
       interval: 30s
       timeout: 5s
-      retries: 3
-      start_period: 90s
+      # 首启 plan-boot 要逐个 pnpm add 插件(17 个包, 服务器网络 5~10 分钟), 期间
+      # 3080 不监听。docker compose up --wait 一看到 unhealthy 就立刻报错回滚
+      # (不会等满 --wait-timeout), 所以容错必须在 healthcheck 本身上:
+      # start_period 480s + retries 10×30s ≈ 13 分钟; dsh 一监听, 下一跳立即健康。
+      retries: 10
+      start_period: 480s
 
 volumes:
   dsh-home:
