@@ -13,17 +13,17 @@
 # 方向(plans/)的日常来源是挂载: compose 挂 ./plans:/opt/plans:ro, 改清单不用重建。
 # 镜像里另外内嵌一份默认值到 /opt/plans-default(见 scripts/bake-plans.sh):
 # 云原生开发这类没有 compose、也挂不了宿主目录的环境, 靠它才起得来。
-# 版本钉死, 不要写 next/latest: next 会漂(2026-12-12 起指向 0.3.0-rc.1), 重建镜像
+# 版本钉死, 不要写 next/latest: next 会漂(2026-12-30 起指向 0.4.0-rc.2), 重建镜像
 # 就会被动升级, 而插件的 engines.dsh / peer 范围是按 dsh 版本判定的。
-# 例外: ci / npc 两档仍用 0.2.2-rc.5 —— 它们在构建期烤进 headless profile 的唯一
-# 插件 @chenxu233/dsh-agent-teams 读 ctx.root, cordis 4.2 起会激活失败。流水线里用
-# --build-arg DSH_VERSION=0.2.2-rc.5 单独指定(见 .cnb.yml)。详见 docs/PLANS.md。
-ARG DSH_VERSION=0.3.0-rc.1
+# 四档统一 0.4.0-rc.2: 预装的 agent-teams@0.3.0(engines >=0.3.0-rc.1, peer cordis
+# ^4.0.2)声明兼容 0.4.0/cordis 4.3, ci/npc 不再需要单独停在 0.2.2-rc.5。
+# 详见 docs/PLANS.md「DSH 版本」。
+ARG DSH_VERSION=0.4.0-rc.2
 
 # ============================================================================
 # base: 所有档位共用的底座
 # ============================================================================
-# node: dsh 0.3.0-rc.1 的 engines 是 ^24.22.3 || >=26.13.1 (0.2.2-rc.5 只要 >=24.9.0)。
+# node: dsh 0.4.0 的 engines 是 ^24.22.3 || >=26.13.1(与 0.3.0 相同)。
 # 钉到具体 patch 而不是浮动的 node:24 —— 它跟到哪一版不可控, 会悄悄跨过 24.22.3 这条线。
 FROM node:24.24.0-bookworm-slim AS base
 ARG DSH_VERSION
@@ -72,8 +72,9 @@ FROM base AS slim
 # ============================================================================
 # ci: headless 专用档 (预置 profile, 容器启动零 dsh plugin add)
 # ----------------------------------------------------------------------------
-# 注意版本: ci/npc 两档要用 --build-arg DSH_VERSION=0.2.2-rc.5 —— 下面预装的
-# agent-teams 在 0.3.0(cordis 4.2)上激活失败。生产档(capable/slim)才是 0.3.0-rc.1。
+# 注意版本: 四档已统一 0.4.0-rc.2。当年 ci/npc 停在 0.2.2-rc.5 是因为预装的
+# agent-teams@0.2.6 读 ctx.root, 在 cordis 4.2(dsh 0.2.3+)上激活失败; 作者已发
+# 0.3.0 适配, 流水线不再单独指定版本。
 # CI 每次冷启都装插件太慢, 这一档在 build 期就把 headless profile 和实测唯一
 # 有用的 agent-teams 装好, 存到 /opt/ci-profile (非 VOLUME)。
 # 不能写 /data/dsh-home: 那是 VOLUME, 构建期写入在运行时会被空卷盖掉。
@@ -91,7 +92,7 @@ USER root
 # cp -a /opt/ci-profile/headless 更是直接失败(PR #23 合入后 main 就是这条红的)。
 RUN mkdir -p /opt/ci-home /opt/ci-profile \
  && DSH_HOME=/opt/ci-home dsh --profile headless --dump-config >/dev/null \
- && DSH_HOME=/opt/ci-home dsh plugin --profile headless add "@chenxu233/dsh-agent-teams@0.2.6" \
+ && DSH_HOME=/opt/ci-home dsh plugin --profile headless add "@chenxu233/dsh-agent-teams@0.3.0" \
  && cp -a /opt/ci-home/profiles/headless /opt/ci-profile/headless \
  && find "$(npm root -g)" -type f \
       \( -name '*.map' \

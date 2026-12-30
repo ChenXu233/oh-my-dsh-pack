@@ -17,8 +17,8 @@
 | `chat` | base | `:slim` | web | web | 待选 | 按需 |
 | `harness` | capable | `:latest` | web | web | 待选 | 按需 |
 | `dev` | base | `:slim` | web | web | 0（空白） | 开发实例 |
-| `ci` | base（预置 profile，dsh 0.2.2-rc.5） | `:ci` | headless | headless | 1（烤进镜像） | 一次性 CI 任务 |
-| `npc` | base（预置 profile，dsh 0.2.2-rc.5） | `:npc` | headless | headless（镜像 `ENTRYPOINT` 是 `run-npc.sh`） | 2（agent-teams + exa，烤进镜像） | CNB Issue/PR 触发的 NPC |
+| `ci` | base（预置 profile，dsh 0.4.0-rc.2） | `:ci` | headless | headless | 1（烤进镜像） | 一次性 CI 任务 |
+| `npc` | base（预置 profile，dsh 0.4.0-rc.2） | `:npc` | headless | headless（镜像 `ENTRYPOINT` 是 `run-npc.sh`） | 2（agent-teams + exa，烤进镜像） | CNB Issue/PR 触发的 NPC |
 
 - `full` 是默认方向：`DSH_PLAN` 不设时用它。
 - `chat` / `harness` 的清单先留空，选好插件后写进 `plugins.txt` 即可，不用重建镜像。
@@ -187,29 +187,46 @@ tgz 一次改动要重打一次，但换来的是依赖真的被装上、和发�
 
 | 档位 | dsh | 谁用 |
 |---|---|---|
-| `capable` / `slim`（`:latest` / `:slim`） | **0.3.0-rc.1** | `full` / `harness` / `chat` / `dev` |
-| `ci` / `npc`（`:ci` / `:npc`） | 0.2.2-rc.5 | `ci` / `npc` 方向 |
+| `capable` / `slim`（`:latest` / `:slim`） | **0.4.0-rc.2** | `full` / `harness` / `chat` / `dev` |
+| `ci` / `npc`（`:ci` / `:npc`） | **0.4.0-rc.2** | `ci` / `npc` 方向 |
 
-版本钉在四处，改版本要一起改：`Dockerfile` 的 `ARG DSH_VERSION` 默认值、
+四档统一 0.4.0-rc.2（npm `latest` / `next` 当前指向它，0.4.0 稳定版未发）。版本钉在五处，
+改版本要一起改：`Dockerfile` 的 `ARG DSH_VERSION` 默认值、`Dockerfile.cache` 的默认值、
 `docker-compose.yml` / `docker-compose.dev.yml` 的 `DSH_VERSION` 默认值、`.cnb.yml` 的
-`--build-arg`（生产两档与 ci/npc 分开写）。**不要写 `next`**：npm 的 `next` 从 2026-12-12
-起指向 0.3.0-rc.1，重建镜像就会被动升级。
+`--build-arg`。**不要写 `next`**：重建镜像就会被动升级。
 
-底座 `node:24.24.0-bookworm-slim`：0.3.0 的 `engines.node` 是 `^24.22.3 || >=26.13.1`
-（0.2.2 只要 `>=24.9.0`），浮动 tag 会悄悄跨过 24.22.3 这条线。
+底座 `node:24.24.0-bookworm-slim`：0.4.0 的 `engines.node` 仍是 `^24.22.3 || >=26.13.1`
+（与 0.3.0 相同），浮动 tag 会悄悄跨过 24.22.3 这条线。
 
-**ci / npc 为什么不跟**：这两档在镜像构建期就把 `@chenxu233/dsh-agent-teams@0.2.6`
-烤进 headless profile，而它读 `ctx.root`——cordis 4.2（dsh 0.2.3 起）把 `root` 改成
-symbol 键，激活时抛 `Error: cannot get property "root" without inject`。headless 里它
-是唯一加工具（15 个 `agent_teams_*`）的插件，拿掉等于 ci/npc 没内容可跑。等它发兼容
-版本后，把 `.cnb.yml` 里 ci/npc 两处的 `--build-arg DSH_VERSION=` 改回 0.3.0 即可。
+**ci / npc 已回归统一版本**：当年这两档停在 0.2.2-rc.5，是因为构建期烤进 headless profile
+的 `@chenxu233/dsh-agent-teams@0.2.6` 读 `ctx.root`——cordis 4.2（dsh 0.2.3 起）把它改成
+symbol 键，激活时抛 `Error: cannot get property "root" without inject`。作者已发 0.3.0
+（engines `>=0.3.0-rc.1`，peer cordis `^4.0.2`）完成适配，0.4.0 / cordis 4.3 声明兼容，
+流水线不再单独指定版本。
 
-**0.3.0 的插件口径**：判定看插件自己的 `engines.dsh`，没有才看 `@deepseek-ai/dsh*` peer；
-semver 且 prerelease 参与匹配，所以 `<0.3.0` 会放过 0.3.0-rc.1，`<0.3.0-0` 不会。
-`dsh plugin add` 对不兼容的包**直接拒绝并回滚**，plan-boot 只留一条 `[plan] WARN`。
-`plans/full/plugins.txt` 现在 17 个包，尾部列着 7 个暂缓的（6 个声明不兼容 +
-agent-teams 运行不兼容）。声明兼容 != 运行兼容，换完版本要真启动一次，看日志里有没有
-`warning: N entries did not activate`。
+**0.4.0 的插件口径**（与 0.3.0 相同）：判定看插件自己的 `engines.dsh`，没有才看
+`@deepseek-ai/dsh*` peer；semver 且 prerelease 参与匹配，所以 `<0.4.0` 会放过 0.4.0-rc.2，
+`<0.4.0-0` 不会。`dsh plugin add` 对不兼容的包**直接拒绝并回滚**，plan-boot 只留一条
+`[plan] WARN`。
+
+**0.3.0-rc.1 → 0.4.0-rc.2 的清单变化**（2026-12-30）：
+
+- **移除 `dsh-workspace-mesh`**：作者把上界钉在 `<0.4.0`，未发 0.4 兼容版（latest 0.5.0
+  也是 0.3.x 口径）。声明虽不拦（无 engines 才看 peer，而它有 engines——装上即被拒），
+  且运行兼容未验证；`plans/full/config/mesh-config.json` 保留，作者发版后加回一行即可。
+- **恢复 `@chenxu233/dsh-agent-teams@0.3.0`**：0.2.6 的 ctx.root 问题已适配，engines
+  `>=0.3.0-rc.1` 放行 0.4.0-rc.2；ci/npc 预装的同为此版。
+- **版本升级**：`dsh-better-sidebar` 0.37.0（起自 `>=0.4.0-rc.1`）、`@michengai/dsh-btw`
+  1.6.3、`dsh-context` 0.101.3、linxin666 skill-explorer / task-board 0.4.45
+  （明确声明 `>=0.4.0-rc.2`，旧 0.4.25 只声明到 `>=0.3.0-alpha.1`）。
+- 0.3.0 时代暂缓的其余 6 个包（genui / archive-manager / config-manager / mcp-connector /
+  notify-me / rewind）声明都已放宽，是否加回待实测后逐个决定。
+
+`plans/full/plugins.txt` 现在 17 个包。声明兼容 != 运行兼容，换完版本要真启动一次，
+看日志里有没有 `warning: N entries did not activate`。
+
+**数据单向迁移**：0.4.0 把 workspace / schedule 存储升到 v3，**旧版 dsh 拒绝读取升级后的
+数据**。升级前备份 `dsh-home` 卷；要回滚就得连数据一起回，不能只换镜像。
 
 ## CI 用法（ci 方向）
 

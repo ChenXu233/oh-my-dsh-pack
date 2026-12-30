@@ -89,20 +89,20 @@ main:
         - name: build image (verify only, not released)
           script: |
             docker build --target capable \
-              -t oh-my-dsh-pack:verify-capable --build-arg DSH_VERSION=0.3.0-rc.1 .
+              -t oh-my-dsh-pack:verify-capable --build-arg DSH_VERSION=0.4.0-rc.2 .
 
         # ci 档也要验: Dockerfile 里多一段预装 profile, 挂了就早发现。
-        # ci/npc 停在 0.2.2-rc.5: 预装的 agent-teams 在 cordis 4.2(dsh 0.2.3+)上激活失败。
+        # 四档统一 0.4.0-rc.2: agent-teams@0.3.0 已适配 cordis 4.x, ci/npc 不再单独钉版本。
         - name: build ci image (verify only)
           script: |
             docker build --target ci \
-              -t oh-my-dsh-pack:verify-ci --build-arg DSH_VERSION=0.2.2-rc.5 .
+              -t oh-my-dsh-pack:verify-ci --build-arg DSH_VERSION=0.4.0-rc.2 .
 
         # npc 档同理: 它 FROM ci 再加 cnb CLI + exa 插件, 任一环挂了都要在合并前发现
         - name: build npc image (verify only)
           script: |
             docker build --target npc \
-              -t oh-my-dsh-pack:verify-npc --build-arg DSH_VERSION=0.2.2-rc.5 .
+              -t oh-my-dsh-pack:verify-npc --build-arg DSH_VERSION=0.4.0-rc.2 .
 
 "v*":
   tag_push:
@@ -113,11 +113,11 @@ main:
       stages:
         - name: build image
           script: |
-            # 生产两档升级到 0.3.0-rc.1; ci/npc 保持 0.2.2-rc.5(agent-teams 尚不支持 0.3.0)
-            docker build --target capable -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:latest --build-arg DSH_VERSION=0.3.0-rc.1 .
-            docker build --target slim -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:slim --build-arg DSH_VERSION=0.3.0-rc.1 .
-            docker build --target ci -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci --build-arg DSH_VERSION=0.2.2-rc.5 .
-            docker build --target npc -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:npc --build-arg DSH_VERSION=0.2.2-rc.5 .
+            # 四档统一 0.4.0-rc.2(agent-teams@0.3.0 已兼容 cordis 4.3)
+            docker build --target capable -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:latest --build-arg DSH_VERSION=0.4.0-rc.2 .
+            docker build --target slim -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:slim --build-arg DSH_VERSION=0.4.0-rc.2 .
+            docker build --target ci -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci --build-arg DSH_VERSION=0.4.0-rc.2 .
+            docker build --target npc -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:npc --build-arg DSH_VERSION=0.4.0-rc.2 .
 
         - name: push image
           script: |
@@ -171,7 +171,7 @@ $:
             dockerfile: Dockerfile.cache
             by: Dockerfile.cache
             buildArgs:
-              DSH_VERSION: 0.2.2-rc.5
+              DSH_VERSION: 0.4.0-rc.2
             sync: true
           exports:
             name: CI_CACHE_IMAGE
@@ -183,7 +183,7 @@ $:
             docker build --target ci \
               ${CACHE_FROM} \
               -t docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci \
-              --build-arg DSH_VERSION=0.2.2-rc.5 \
+              --build-arg DSH_VERSION=0.4.0-rc.2 \
               .
             docker login docker.cnb.cool -u cnb -p "$CNB_TOKEN"
             docker push docker.cnb.cool/chenxu233/oh-my-dsh-pack:ci

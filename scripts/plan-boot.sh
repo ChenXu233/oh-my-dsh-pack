@@ -66,7 +66,7 @@ PROFILE="${PLAN_PROFILE:-web}"
 ENTRY="${PLAN_ENTRY:-web}"
 
 echo "[plan] >>> plan=$PLAN profile=$PROFILE entry=$ENTRY  ${PLAN_TITLE:-}"
-# 版本是排错的第一条线索: 插件被拒装时先看这里对不对(生产档 0.3.0, ci/npc 0.2.2)
+# 版本是排错的第一条线索: 插件被拒装时先看这里对不对(四档统一 0.4.0-rc.2)
 echo "[plan] dsh $(dsh --version 2>/dev/null || echo unknown)"
 
 # 可选: 先清空该 profile 再按当前方向重建(会丢会话历史)
